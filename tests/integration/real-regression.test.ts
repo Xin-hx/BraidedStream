@@ -21,7 +21,7 @@ function checkCase(
     rankingHead: string;
   },
 ) {
-  const result = runPipeline(data, { braided: { bandwidthRatio: 0.3, debug: true } });
+  const result = runPipeline(data, { bandwidthRatio: 0.3, debug: true });
   const inputLayer = data.layers.find((layer) => layer.id === layerId)!;
   const time = data.times.indexOf(timeLabel);
   const moments = measureMoments(inputLayer.measures[time]!);

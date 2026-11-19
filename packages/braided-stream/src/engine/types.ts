@@ -76,6 +76,8 @@ export type BraidedStreamOptions = {
   /** KDE bandwidth ratio beta in h = beta * raw standard deviation. */
   bandwidthRatio: number;
   debug: boolean;
+  envelope: boolean;
+  branching: boolean;
 };
 
 export interface PidResult {

@@ -152,25 +152,32 @@ describe("Vue app consumer", () => {
     expect(wrapper.get("#legend").isVisible()).toBe(true);
   });
 
-  it("offers streamgraph as the base method without a collapse button or legacy effects", async () => {
+  it("switches envelope and branching through analysis options", async () => {
     const { wrapper, pending } = setup();
     pending[0].resolve(ok("category,time,value\na,t1,1\na,t2,2\nb,t1,2\nb,t2,3"));
     await flushPromises();
-    expect(wrapper.findAll("#ctl-vis-method option").map(option => option.attributes("value"))).toEqual(["streamgraph", "braided"]);
+    expect((wrapper.get("#ctl-envelope").element as HTMLInputElement).checked).toBe(true);
+    expect((wrapper.get("#ctl-branching").element as HTMLInputElement).checked).toBe(true);
     expect(wrapper.find("#btn-collapse").exists()).toBe(false);
     expect(wrapper.find("#ctl-density-gradient").exists()).toBe(false);
     const count = runAnalysis.mock.calls.length;
-    await wrapper.get("#ctl-vis-method").setValue("streamgraph");
+    await wrapper.get("#ctl-branching").setValue(false);
+    await flushPromises();
     expect(wrapper.findAll(".streamgraph")).toHaveLength(2);
     for (const id of ["time-cell", "branch-stroke"]) {
       expect(wrapper.get(`#ctl-${id}`).attributes("disabled")).toBeDefined();
     }
     expect(wrapper.find(".density-bands").exists()).toBe(false);
-    expect(runAnalysis.mock.calls).toHaveLength(count);
-    await wrapper.get("#ctl-vis-method").setValue("braided");
+    expect(runAnalysis.mock.calls).toHaveLength(count + 1);
+    expect(runAnalysis.mock.lastCall?.[0].options.branching).toBe(false);
+    await wrapper.get("#ctl-envelope").setValue(false);
+    await flushPromises();
+    expect(runAnalysis.mock.lastCall?.[0].options.envelope).toBe(false);
+    await wrapper.get("#ctl-branching").setValue(true);
+    await flushPromises();
     expect(wrapper.findAll(".branch")).toHaveLength(2);
+    expect(runAnalysis.mock.lastCall?.[0].options).toMatchObject({ envelope: false, branching: true });
     expect(wrapper.find(".density-bands").exists()).toBe(false);
-    expect(runAnalysis.mock.calls).toHaveLength(count);
   });
 });
 

@@ -25,15 +25,15 @@ describe("persistent analysis scheduling", () => {
     worker.reply(1); await first;
     const active = task.run({ dataset, options: { baselineMode: "sine" } });
     const activeCancelled = expect(active).rejects.toMatchObject({ name: "AbortError" });
-    const middle = task.run({ dataset, options: { braided: { bandwidthRatio: .4 } } });
+    const middle = task.run({ dataset, options: { bandwidthRatio: .4 } });
     const middleCancelled = expect(middle).rejects.toMatchObject({ name: "AbortError" });
-    const latest = task.run({ dataset, options: { braided: { bandwidthRatio: .8 } } });
+    const latest = task.run({ dataset, options: { bandwidthRatio: .8 } });
     expect(worker.postMessage).toHaveBeenCalledTimes(2);
     expect(worker.payload(1).dataset).toBeUndefined();
     worker.reply(2);
     await activeCancelled; await middleCancelled;
     expect(worker.postMessage).toHaveBeenCalledTimes(3);
-    expect(worker.payload(2).options.braided?.bandwidthRatio).toBe(.8);
+    expect(worker.payload(2).options.bandwidthRatio).toBe(.8);
     expect(worker.payload(2).dataset).toBeUndefined();
     worker.reply(3); await latest;
     expect(worker.terminate).not.toHaveBeenCalled();

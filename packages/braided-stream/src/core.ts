@@ -18,12 +18,16 @@ import type {
   PipelineResult,
 } from "./engine/types.js";
 
-export interface PipelineOptions {
+export interface BraidOptions {
   /** Optional bottom-to-top layout order. Defaults to computed TPID order. */
   readonly layoutOrder?: readonly string[];
-  readonly braided?: Partial<BraidedStreamOptions>;
   readonly baselineMode?: "wiggle" | "sine";
+  readonly bandwidthRatio?: number;
+  readonly debug?: boolean;
+  readonly envelope?: boolean;
+  readonly branching?: boolean;
 }
+export type PipelineOptions = BraidOptions;
 
 /** Convenience entry point for a single layout. */
 export function runPipeline(dataset: InputDataset, options: PipelineOptions = {}): PipelineResult {
@@ -45,7 +49,12 @@ export function preparePipeline(dataset: InputDataset) {
         requestedOrder.some((id) => !ids.includes(id)))) {
       throw new Error("layoutOrder must contain each layer id exactly once");
     }
-    const braidedOptions = { ...DEFAULT_BRAIDED_STREAM_OPTIONS, ...options.braided };
+    const braidedOptions: BraidedStreamOptions = {
+      bandwidthRatio: options.bandwidthRatio ?? DEFAULT_BRAIDED_STREAM_OPTIONS.bandwidthRatio,
+      debug: options.debug ?? DEFAULT_BRAIDED_STREAM_OPTIONS.debug,
+      envelope: options.envelope ?? DEFAULT_BRAIDED_STREAM_OPTIONS.envelope,
+      branching: options.branching ?? DEFAULT_BRAIDED_STREAM_OPTIONS.branching,
+    };
     if (!Number.isFinite(braidedOptions.bandwidthRatio) || braidedOptions.bandwidthRatio <= 0) {
       throw new Error("braided bandwidthRatio beta must be finite and positive");
     }
@@ -66,7 +75,7 @@ export function preparePipeline(dataset: InputDataset) {
     }));
     const base = baseline(orderedLayers, order, options.baselineMode);
     const h0 = h0FromLayers(orderedLayers);
-    const requested = requestDynamicSpaces(topology);
+    const requested = requestDynamicSpaces(topology, braidedOptions);
     const slotLayers: LayoutLayer[] = orderedLayers.map((layer, layerIndex) => ({
       id: layer.id,
       magnitude: layer.magnitude.map((value, time) => value + requested.actual[layerIndex][time]),

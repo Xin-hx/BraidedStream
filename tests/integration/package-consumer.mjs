@@ -39,9 +39,9 @@ try {
     const dom = new JSDOM('<svg id="chart"></svg><svg id="filter"></svg>');
     const svg = dom.window.document.getElementById('chart');
     const filterSvg = dom.window.document.getElementById('filter');
-    const chart = braidedStream().options({ width: 800, height: 400 });
-    for (const visMethod of ['braided', 'streamgraph']) {
-      select(svg).datum({ dataset, result }).call(chart.options({ visMethod }));
+    const chart = braidedStream().renderOptions({ width: 800, height: 400 });
+    for (const branching of [true, false]) {
+      select(svg).datum({ dataset, result: runPipeline(dataset, { branching }) }).call(chart);
       assert(svg.querySelector('path'));
       assert(!/NaN|undefined/.test(svg.outerHTML));
     }
@@ -60,17 +60,17 @@ try {
     import { runPipeline, preparePipeline } from 'braided-stream/core';
     declare const svg: SVGSVGElement;
     declare const dataset: InputDataset;
-    const chart = braidedStream().options({ width: 800 }).pipelineOptions({ baselineMode: 'wiggle' });
+    const chart = braidedStream().renderOptions({ width: 800 }).braidOptions({ baselineMode: 'wiggle' });
     chart.on('hover.test', event => { const typed: HoverEvent = event; console.log(typed.timeIndex); });
     // @ts-expect-error Fluent options must retain their types.
-    chart.options({ visMethod: 'invalid' });
+    chart.braidOptions({ branching: 'invalid' });
     // @ts-expect-error Removed methods must not remain in the public API.
-    chart.options({ visMethod: 'star' });
-    // @ts-expect-error Streamgraph replaces the former collapse option.
-    chart.options({ collapseBranches: true });
+    chart.renderOptions({ visMethod: 'star' });
+    // @ts-expect-error Branching is configured through braidOptions.
+    chart.renderOptions({ collapseBranches: true });
     // @ts-expect-error Density rendering was removed; layer color overrides remain supported.
-    chart.options({ showDensityGradient: true });
-    chart.options({ colorOverrides: { a: '#123456' } });
+    chart.renderOptions({ showDensityGradient: true });
+    chart.renderOptions({ colorOverrides: { a: '#123456' } });
     const pipeline = preparePipeline(dataset);
     select(svg).datum({ dataset, result: pipeline.run({ baselineMode: 'sine' }) }).call(chart);
     // @ts-expect-error Hover events must retain their types.

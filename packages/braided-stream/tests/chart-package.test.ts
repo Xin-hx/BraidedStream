@@ -32,11 +32,11 @@ describe("D3 package", () => {
     const branch = svg.querySelector<SVGPathElement>(".branch")!;
     const d = branch.getAttribute("d");
     const set = vi.spyOn(branch, "setAttribute");
-    selection.call(chart.options({ colorOverrides: { [branch.dataset.id!]: "#123456" }, highlightLayer: branch.dataset.id! }));
+    selection.call(chart.renderOptions({ colorOverrides: { [branch.dataset.id!]: "#123456" }, highlightLayer: branch.dataset.id! }));
     expect(svg.querySelector(".branch")).toBe(branch);
     expect(branch.getAttribute("fill")).toBe("#123456");
     expect(set.mock.calls.some(([name]) => name === "d")).toBe(false);
-    selection.call(chart.options({ showEnvelopeStroke: true, showYAxis: false }));
+    selection.call(chart.renderOptions({ showEnvelopeStroke: true, showYAxis: false }));
     expect(svg.querySelector(".branch")).toBe(branch);
     expect(branch.getAttribute("d")).toBe(d);
     expect(svg.querySelector(".envelope-stroke")).not.toBeNull();
@@ -79,13 +79,22 @@ describe("D3 package", () => {
     const chart = braidedStream();
     select(svg).datum<ChartDatum>(dataset).call(chart);
     expect(svg.querySelectorAll(".branch")).toHaveLength(2);
-    select(svg).datum(prepared()).call(chart.options({ width: 800, height: 400 }));
+    select(svg).datum(prepared()).call(chart.renderOptions({ width: 800, height: 400 }));
     expect(svg.getAttribute("viewBox")).toBe("0 0 800 400");
     expect(svg.querySelectorAll(".braided-stream-surface")).toHaveLength(1);
     expect(svg.querySelector("linearGradient")).toBeNull();
     chart.destroy(select(svg));
     chart.destroy(select(svg));
     expect([...svg.children]).toEqual([title]);
+  });
+
+  it("applies braid options to raw input and rejects them for precomputed geometry", () => {
+    const svg = host();
+    const chart = braidedStream().braidOptions({ envelope: false, branching: false });
+    select(svg).datum<ChartDatum>(dataset).call(chart);
+    expect(svg.querySelectorAll(".streamgraph")).toHaveLength(dataset.layers.length);
+    expect(svg.querySelector(".branch, .allocated-space")).toBeNull();
+    expect(() => select(svg).datum(prepared()).call(chart)).toThrow(/precomputed result/);
   });
 
   it("isolates SVG definitions and event state across multiple hosts", () => {
@@ -101,14 +110,11 @@ describe("D3 package", () => {
     expect(b.querySelectorAll(".branch")).toHaveLength(2);
   });
 
-  it("renders streamgraph as unsplit envelopes and restores braided-only marks when switching back", () => {
+  it("renders an unsplit envelope when branching is disabled and restores branches when enabled", () => {
     const svg = host();
-    const datum = prepared();
-    const before = JSON.stringify(datum.result);
+    const datum = { dataset, result: runPipeline(dataset, { branching: false }) };
     const hover = vi.fn();
-    const chart = braidedStream().options({
-      visMethod: "streamgraph", showBranchStroke: true, showTimeCell: true,
-    }).on("hover.test", hover);
+    const chart = braidedStream().renderOptions({ showBranchStroke: true, showTimeCell: true }).on("hover.test", hover);
     const selection = select(svg).datum(datum);
     selection.call(chart);
     expect(svg.querySelectorAll(".streamgraph")).toHaveLength(dataset.layers.length);
@@ -120,19 +126,18 @@ describe("D3 package", () => {
     const path = svg.querySelector(".streamgraph")!;
     path.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 100, clientY: 200 }));
     expect(hover.mock.calls[0][0].layerId).toBe(path.getAttribute("data-owner-layer"));
-    selection.call(chart.options({ visMethod: "braided" }));
+    selection.datum({ dataset, result: runPipeline(dataset) }).call(chart);
     expect(svg.querySelector(".streamgraph")).toBeNull();
     for (const mark of [".branch", ".space-hit", ".branch-stroke", ".time-cell"]) {
       expect(svg.querySelector(mark)).not.toBeNull();
     }
-    expect(JSON.stringify(datum.result)).toBe(before);
   });
 
   it("uses the cropped Y domain and actual nonuniform dates for hit testing", () => {
     const { result } = prepared();
     const input: RenderInput = {
       layers: dataset.layers, times: [...dataset.times], result,
-      start: 0, end: 1, visMethod: "braided", smoothContours: true,
+      start: 0, end: 1, smoothContours: true,
       showEnvelopeStroke: false, showRepresentativeStroke: false, showTimeCell: false,
       showBranchStroke: false, showYAxis: true,
       hover: null, highlightLayer: null,
@@ -194,13 +199,12 @@ describe("D3 package", () => {
     expect(svg.children).toHaveLength(0);
   });
 
-  it("renders all methods with the target ownerDocument and no global document", () => {
+  it("renders both branching settings with the target ownerDocument and no global document", () => {
     const svg = host();
-    const { result } = prepared();
     const chart = braidedStream();
     vi.stubGlobal("document", undefined);
-    for (const visMethod of ["braided", "streamgraph"] as const) {
-      select(svg).datum({ dataset, result }).call(chart.options({ visMethod }));
+    for (const branching of [true, false]) {
+      select(svg).datum({ dataset, result: runPipeline(dataset, { branching }) }).call(chart);
       expect(svg.querySelector("path")).not.toBeNull();
       expect(svg.outerHTML).not.toMatch(/NaN|undefined/);
     }
@@ -216,10 +220,6 @@ describe("D3 package", () => {
     const single = { ...dataset, times: ["t1"], layers: dataset.layers.map(layer => ({ ...layer, measures: [layer.measures[0]] })) };
     select(svg).datum(single).call(braidedStream());
     expect(svg.outerHTML).not.toMatch(/NaN|undefined/);
-    expect(() => select(svg).datum(dataset).call(braidedStream().options({ width: 10 }))).toThrow(/dimensions/);
-    expect(() => {
-      // @ts-expect-error Exercise a removed method supplied by an old JavaScript caller.
-      select(svg).datum(dataset).call(braidedStream().options({ visMethod: "star" }));
-    }).toThrow(/visMethod/);
+    expect(() => select(svg).datum(dataset).call(braidedStream().renderOptions({ width: 10 }))).toThrow(/dimensions/);
   });
 });

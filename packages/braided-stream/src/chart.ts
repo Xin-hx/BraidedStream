@@ -7,7 +7,8 @@ import {
 
 export interface PreparedChartDatum { dataset: InputDataset; result: PipelineResult }
 export type ChartDatum = InputDataset | PreparedChartDatum;
-export type ChartOptions = Partial<Omit<RenderInput, "times" | "result" | "hover">>;
+export type RenderOptions = Partial<Omit<RenderInput, "times" | "result" | "hover">>;
+export type ChartOptions = RenderOptions;
 export type TimeFilterOptions = Partial<Omit<TimeFilterInput, "times" | "result" | "onChange">>;
 export interface HoverEvent {
   timeIndex: number;
@@ -22,8 +23,8 @@ interface SVGSelection<D> {
 type Listener<T> = (this: SVGSVGElement, event: T) => void;
 export interface BraidedStreamChart {
   (selection: SVGSelection<ChartDatum>): void;
-  options(value: ChartOptions): BraidedStreamChart;
-  pipelineOptions(value: PipelineOptions): BraidedStreamChart;
+  renderOptions(value: RenderOptions): BraidedStreamChart;
+  braidOptions(value: PipelineOptions): BraidedStreamChart;
   on(name: `hover${"" | `.${string}`}`, listener: Listener<HoverEvent> | null): BraidedStreamChart;
   on(name: `leave${"" | `.${string}`}`, listener: Listener<MouseEvent> | null): BraidedStreamChart;
   destroy(selection: SVGSelection<unknown>): void;
@@ -36,7 +37,7 @@ export interface StreamTimeFilter {
 }
 
 const defaults = {
-  visMethod: "braided", smoothContours: true, showEnvelopeStroke: false,
+  smoothContours: true, showEnvelopeStroke: false,
   showRepresentativeStroke: false, showTimeCell: false, showBranchStroke: false,
   showYAxis: true,
   highlightLayer: null,
@@ -94,8 +95,9 @@ function hitCoordinates(input: RenderInput, coords: ReturnType<typeof chartCoord
 }
 
 export function braidedStream(): BraidedStreamChart {
-  let options: ChartOptions = {};
-  let pipelineOptions: PipelineOptions = {};
+  let options: RenderOptions = {};
+  let braidOptions: PipelineOptions = {};
+  let hasBraidOptions = false;
   let revision = 0;
   const events = dispatch<SVGSVGElement, { hover: [HoverEvent]; leave: [MouseEvent] }>("hover", "leave");
   const states = new WeakMap<SVGSVGElement, {
@@ -108,11 +110,13 @@ export function braidedStream(): BraidedStreamChart {
     selection.each(function(datum) {
       let state = states.get(this);
       if (!state) {
-        const prepared = prepare(datum, pipelineOptions);
+        if (hasBraidOptions && "dataset" in datum) throw new Error("braidOptions cannot change a precomputed result; pass them to runPipeline instead");
+        const prepared = prepare(datum, braidOptions);
         state = { svg: surface(this, "braided-stream-surface"), datum, revision, prepared, dispose: () => undefined };
         states.set(this, state);
       } else if (state.datum !== datum || state.revision !== revision) {
-        state.prepared = prepare(datum, pipelineOptions, state.datum === datum ? state.prepared.pipeline : undefined);
+        if (hasBraidOptions && "dataset" in datum) throw new Error("braidOptions cannot change a precomputed result; pass them to runPipeline instead");
+        state.prepared = prepare(datum, braidOptions, state.datum === datum ? state.prepared.pipeline : undefined);
         state.datum = datum;
         state.revision = revision;
       }
@@ -179,8 +183,8 @@ export function braidedStream(): BraidedStreamChart {
       }).on("mouseleave.braided-stream", leave);
     });
   }
-  chart.options = (value: ChartOptions) => { options = { ...options, ...value }; return chart; };
-  chart.pipelineOptions = (value: PipelineOptions) => { pipelineOptions = { ...pipelineOptions, ...value }; revision++; return chart; };
+  chart.renderOptions = (value: RenderOptions) => { options = { ...options, ...value }; return chart; };
+  chart.braidOptions = (value: PipelineOptions) => { braidOptions = { ...braidOptions, ...value }; hasBraidOptions = true; revision++; return chart; };
   function on(name: `hover${"" | `.${string}`}`, listener: Listener<HoverEvent> | null): BraidedStreamChart;
   function on(name: `leave${"" | `.${string}`}`, listener: Listener<MouseEvent> | null): BraidedStreamChart;
   function on(name: string, listener: Listener<HoverEvent> | Listener<MouseEvent> | null): BraidedStreamChart {

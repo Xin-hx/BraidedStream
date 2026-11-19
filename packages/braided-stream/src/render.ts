@@ -20,9 +20,7 @@ export const W = 1180;
 export const H = 620;
 export const M = { top: 24, right: 28, bottom: 64, left: 64 };
 const NS = "http://www.w3.org/2000/svg";
-export type VisMethod = "braided" | "streamgraph";
 export interface DisplayLayer { readonly id: string; readonly color?: string }
-
 
 export const REFERENCE_PALETTE = [
   "#B3DE69", "#8DD3C7", "#FCCDE5", "#BEBADA", "#FFFFB3",
@@ -63,7 +61,6 @@ export interface RenderInput extends Dimensions {
   palette?: PaletteId;
   start: number;
   end: number;
-  visMethod: VisMethod;
   smoothContours: boolean;
   showEnvelopeStroke: boolean;
   showRepresentativeStroke: boolean;
@@ -135,10 +132,9 @@ function layerColorScale(input: Pick<RenderInput, "layers" | "colorOverrides" | 
 }
 
 export function renderChart(svg: SVGSVGElement, input: RenderInput): ChartCoordinates {
-  if (input.visMethod !== "braided" && input.visMethod !== "streamgraph") throw new Error("visMethod must be braided or streamgraph");
   const { width: W, height: H, margin: M } = dimensions(input);
   const IW = W - M.left - M.right;
-  const braided = input.visMethod === "braided";
+  const braided = input.result.options.branching;
   const envelopeOnly = !braided && !input.showRepresentativeStroke;
   const key = [input.result, input.times, input.start, input.end, input.smoothContours, envelopeOnly, W, H, M.top, M.right, M.bottom, M.left];
   let cached = renderCaches.get(svg);

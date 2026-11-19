@@ -653,7 +653,6 @@ function renderBase(
     result,
     start,
     end,
-    visMethod: "braided",
     smoothContours: true,
     showEnvelopeStroke: showOutlines,
     showRepresentativeStroke: showOutlines,
@@ -976,7 +975,7 @@ export function generateCovidExample() {
   const data = caseData(converted.dataset, converted.metadata.sampleSize);
   const result = runPipeline(data.dataset, {
     baselineMode: "wiggle",
-    braided: { bandwidthRatio: 0.3, debug: true },
+    bandwidthRatio: 0.3, debug: true,
   });
   const start = data.times.indexOf("2022-01-29");
   const end = data.times.indexOf("2022-04-02");
@@ -1023,7 +1022,7 @@ export function generateTcmExample() {
   const data = caseData(converted.dataset, converted.metadata.sampleSize, TCM_COLORS, converted.metadata);
   const result = runPipeline(data.dataset, {
     baselineMode: "wiggle",
-    braided: { bandwidthRatio: 0.3, debug: true },
+    bandwidthRatio: 0.3, debug: true,
   });
   const end = data.times.indexOf(TCM_END);
   if (end < 0) throw new Error(`TCM display endpoint absent: ${TCM_END}`);

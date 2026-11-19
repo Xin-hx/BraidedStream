@@ -33,13 +33,13 @@ import { select } from 'd3';
 import { braidedStream } from 'braided-stream';
 import 'braided-stream/style.css';
 
-const chart = braidedStream().options({ width: 1180, height: 620 });
+const chart = braidedStream().renderOptions({ width: 1180, height: 620 });
 select(svg).datum(dataset).call(chart);
 ```
 
 For independent analysis, use `runPipeline` from `braided-stream/core`, or `preparePipeline(dataset).run(options)` to reuse analysis across baseline and ordering changes. Bind `{ dataset, result }` to reuse computed geometry. Hover and brush events connect the chart to your own UI. No framework adapter is required. See [performance notes](docs/performance.md) for the computation stages and measurements.
 
-Vis method offers `Streamgraph` (one unsplit envelope per layer) and `Braided stream` (distribution branches). Use `.options({ visMethod: 'streamgraph' })` for the base view. Branch strokes and time cells are available in braided mode. Layer colors remain configurable through palettes and per-layer overrides.
+Use `.braidOptions({ envelope: false, branching: false })` for a plain stacked streamgraph, or enable either geometric feature independently. Use `.renderOptions(...)` for size, colors, and marks. Branch strokes and time cells apply when branching is enabled.
 
 ```sh
 npm run build:package

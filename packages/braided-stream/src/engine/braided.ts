@@ -15,6 +15,8 @@ import type {
 export const DEFAULT_BRAIDED_STREAM_OPTIONS: BraidedStreamOptions = {
   bandwidthRatio: 0.3,
   debug: false,
+  envelope: true,
+  branching: true,
 };
 
 const KDE_LOCAL_STEPS = 128;
@@ -234,9 +236,10 @@ export function branchTopologyFromAnalysis(analysis: AnalysisTopology): BranchTo
   return analysis.map((layer) => layer.map((cell) => cell?.summary ?? null));
 }
 
-/** Allocate D=U once across A_-, d_1,...,d_(K-1), A_+. */
+/** Share the envelope budget when enabled; otherwise use mode separations directly. */
 export function requestDynamicSpaces(
   topology: BranchTopology,
+  options: Pick<BraidedStreamOptions, "envelope" | "branching"> = DEFAULT_BRAIDED_STREAM_OPTIONS,
 ): DynamicSpaceRequests {
   const actual: number[][] = [];
   const balance: number[][] = [];
@@ -253,12 +256,15 @@ export function requestDynamicSpaces(
         gaps[i][t] = [0, 0];
         continue;
       }
-      const weights = [point.deviationLow, ...point.separations, point.deviationHigh];
+      const internal = options.branching ? point.separations : [];
+      const outer = options.envelope ? [point.deviationLow, point.deviationHigh] : [0, 0];
+      const weights = [outer[0], ...internal, outer[1]];
       const total = weights.reduce((sum, value) => sum + value, 0);
-      actual[i][t] = point.dispersion;
-      balance[i][t] = point.balance;
+      const budget = options.envelope ? point.dispersion : total;
+      actual[i][t] = budget;
+      balance[i][t] = options.envelope ? point.balance : 0;
       gaps[i][t] = total > 0
-        ? weights.map((value) => actual[i][t] * value / total)
+        ? weights.map((value) => budget * value / total)
         : weights.map(() => 0);
     }
   }
@@ -303,7 +309,7 @@ export function buildLayerSlotGeometry(
   const layers: BraidedLayerGeometry[] = [];
 
   for (let i = 0; i < orderedLayers.length; i += 1) {
-    const maxBranches = Math.max(1, ...topology[i].map((point) => point?.modes.length ?? 0));
+    const maxBranches = options.branching ? Math.max(1, ...topology[i].map((point) => point?.modes.length ?? 0)) : 1;
     const branches = Array.from({ length: maxBranches }, (_, branchIndex) => ({
       layerId: orderedLayers[i].id,
       branchIndex,
@@ -330,10 +336,10 @@ export function buildLayerSlotGeometry(
       const low = slotBase.yBottom[i][t];
       const high = slotBase.yTop[i][t];
       const H = orderedLayers[i].magnitude[t] ?? 0;
-      const modes = point?.modes ?? [{ location: 0, mass: 1 }];
+      const modes = point ? (options.branching ? point.modes : [{ location: point.representative, mass: 1 }]) : [{ location: 0, mass: 1 }];
       const localGaps = point ? requested.gaps[i][t] : [0, 0];
       const placement = placeBranches(modes, H, localGaps);
-      const count = point?.modes.length ?? 0;
+      const count = point ? modes.length : 0;
       branchCount[t] = count;
       missing[t] = !point;
       visualEnvelopeY0[t] = low;
@@ -341,7 +347,7 @@ export function buildLayerSlotGeometry(
 
       const absolute = placement.branches.slice(0, count).map((branch, index) => {
         const interval = { y0: low + branch.y0, y1: low + branch.y1 };
-        branches[index].masses[t] = point!.modes[index].mass;
+        branches[index].masses[t] = modes[index].mass;
         branches[index].y0[t] = interval.y0;
         branches[index].y1[t] = interval.y1;
         return interval;

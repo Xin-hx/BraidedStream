@@ -34,8 +34,8 @@ const dataset: InputDataset = {
 };
 
 const chart = braidedStream()
-  .options({ width: 1180, height: 620, visMethod: 'braided' })
-  .pipelineOptions({ baselineMode: 'wiggle' })
+  .braidOptions({ envelope: true, branching: true })
+  .renderOptions({ width: 1180, height: 620 })
   .on('hover.app', ({ timeIndex, layerId, spaceKind, sourceEvent }) => {
     // Render your tooltip using text, and position it from sourceEvent.
     console.log(timeIndex, layerId, spaceKind, sourceEvent.clientX);
@@ -54,33 +54,34 @@ Date labels (`YYYY-MM-DD`) and `day N` labels use their actual spacing; other la
 
 ```ts
 import { preparePipeline } from 'braided-stream/core';
-import { streamTimeFilter } from 'braided-stream';
+import { braidedStream, streamTimeFilter } from 'braided-stream';
 
 const pipeline = preparePipeline(dataset);
 const result = pipeline.run({
-  braided: { bandwidthRatio: 0.3, debug: true },
+  bandwidthRatio: 0.3, debug: true,
 });
 const prepared = { dataset, result };
+const chart = braidedStream();
 const main = select(svg).datum(prepared);
 main.call(chart);
 
 const overview = streamTimeFilter().on('rangechange.app', ({ start, end }) => {
-  main.call(chart.options({ start, end }));
+  main.call(chart.renderOptions({ start, end }));
 });
 const filterSvg = document.querySelector<SVGSVGElement>('#filter')!;
 select(filterSvg).datum(prepared).call(overview);
 
 // Reuses result; does not recompute analysis:
-main.call(chart.options({ palette: 'set2', colorOverrides: { A: '#8dd3c7' } }));
+main.call(chart.renderOptions({ palette: 'set2', colorOverrides: { A: '#8dd3c7' } }));
 
 // When removing the chart:
 chart.destroy(main);
 overview.destroy(select(filterSvg));
 ```
 
-`start`/`end` are inclusive time indices, clamped to the dataset. The overview requires `{ dataset, result }`. Programmatic range updates do not emit `rangechange`. For raw datasets, analysis is cached per SVG until the bound datum reference or pipeline options change; replace the datum object after editing data. Precomputed results must correspond to the supplied dataset.
+`start`/`end` are inclusive time indices, clamped to the dataset. The overview requires `{ dataset, result }`. Programmatic range updates do not emit `rangechange`. For raw datasets, analysis is cached per SVG until the bound datum reference or braid options change; replace the datum object after editing data. Precomputed results must correspond to the supplied dataset.
 
-Options merge into the chart configuration. They include `width`, `height`, `margin`, `start`, `end`, `visMethod`, `layers` (`{ id, color? }[]`), `palette`, `colorOverrides`, `highlightLayer`, `smoothContours`, `showYAxis`, `showEnvelopeStroke`, `showRepresentativeStroke`, `showTimeCell`, `showBranchStroke`. Defaults match the application. Palette IDs: `reference`, `tableau10`, `set2`, `paired`.
+`braidOptions` controls geometry: `envelope` and `branching` default to `true`; `baselineMode`, `bandwidthRatio`, `layoutOrder`, and `debug` are also available. Pass the same options to `runPipeline` or `preparePipeline(dataset).run` when computing outside the chart. A chart bound to a precomputed `{ dataset, result }` reads geometry from that result; calling `braidOptions` on that chart throws. `renderOptions` controls `width`, `height`, `margin`, `start`, `end`, `layers` (`{ id, color? }[]`), `palette`, `colorOverrides`, `highlightLayer`, `smoothContours`, `showYAxis`, `showEnvelopeStroke`, `showRepresentativeStroke`, `showTimeCell`, and `showBranchStroke`. Palette IDs: `reference`, `tableau10`, `set2`, `paired`.
 
 Hover events are coalesced to animation frames in browsers. Hover events include `timeIndex`, nullable `layerId`, optional `spaceKind`, and `sourceEvent`. Chart interactions update only hover marks and highlighting. Listeners use D3 namespaces; pass `null` to remove a registered listener. `destroy` removes only the chart's nodes/listeners, preserving consumer-owned SVG children. A chart factory can be called on multiple SVGs; each SVG has independent analysis and interaction state.
 
@@ -90,7 +91,7 @@ Hover events are coalesced to animation frames in browsers. Hover events include
 
 ```ts
 const pipeline = preparePipeline(dataset);
-const first = pipeline.run({ braided: { bandwidthRatio: 0.3 } });
+const first = pipeline.run({ bandwidthRatio: 0.3 });
 const reordered = pipeline.run({ layoutOrder: ['B', 'A'], baselineMode: 'sine' });
 ```
 
@@ -106,4 +107,4 @@ In Vue, create factories once during setup, call them after mounting or changing
 
 Graph CSS is scoped to `.braided-stream` and provides fallback values for `--ink`, `--muted`, `--line`, `--accent`, `--accent-soft` and `--font-small`. Tooltips, legends, data loading, local storage and file downloads belong to the consuming application.
 
-`visMethod` accepts `braided` (default) or `streamgraph`. Streamgraph draws each envelope as one unsplit band, matching the former collapsed-branches view. Both methods share geometry and coordinates; branch strokes and time cells apply only to braided mode. Density gradients (`showDensityGradient`, `densityProfileBins`, `densityProfiles`), the former `collapseBranches` option, and star/color-blur methods have been removed.
+The four `envelope`/`branching` combinations give a full braid, one unsplit band with deformation space, branches with direct internal gaps and no outer deformation space, or a plain stacked streamgraph. With envelope disabled, internal gaps add their separation widths directly to each layer's stacking height. Branch strokes and time cells apply only when branching is enabled. `showEnvelopeStroke` is a rendering decoration and does not change the `envelope` geometry option.

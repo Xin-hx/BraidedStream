@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { select } from "d3";
-import { braidedStream, streamTimeFilter, type ChartOptions } from "braided-stream";
+import { braidedStream, streamTimeFilter, type RenderOptions } from "braided-stream";
 import type { WorkspaceState } from "../composables/useWorkspace";
 import { exportSvg } from "../lib/export";
 
-const props = defineProps<{ model: WorkspaceState; options: ChartOptions }>();
+const props = defineProps<{ model: WorkspaceState; options: RenderOptions }>();
 const svg = ref<SVGSVGElement>();
 const filter = ref<SVGSVGElement>();
 const chart = braidedStream().on("hover.app", event => { props.model.hover = event; })
@@ -19,7 +19,7 @@ const datum = computed(() => props.model.data && props.model.result
 function draw() {
   if (!svg.value || !filter.value) return;
   if (!datum.value) { chart.destroy(select(svg.value)); overview.destroy(select(filter.value)); return; }
-  select(svg.value).datum(datum.value).call(chart.options(props.options));
+  select(svg.value).datum(datum.value).call(chart.renderOptions(props.options));
 }
 function drawOverview() {
   if (!filter.value || !datum.value) return;

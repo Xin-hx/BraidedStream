@@ -30,11 +30,8 @@ const toggles = [
       </label>
       <button id="btn-import" class="import-entry" type="button" @click="$emit('import')"><Upload :size="15" />Import your data<span>CSV · XLSX · JSON</span></button>
       <div v-if="model.datasetId === 'custom'" class="custom-data-note"><span>This session only</span><button type="button" @click="$emit('clearImport')">Remove data</button></div>
-      <label>Vis method
-        <select id="ctl-vis-method" v-model="model.visMethod">
-          <option value="streamgraph">Streamgraph</option><option value="braided">Braided stream</option>
-        </select>
-      </label>
+      <label class="chk"><input id="ctl-envelope" v-model="model.envelope" type="checkbox" />Envelope deformation</label>
+      <label class="chk"><input id="ctl-branching" v-model="model.branching" type="checkbox" />Mode branching</label>
       <label>Baseline
         <select id="ctl-baseline" v-model="model.baseline"><option value="wiggle">L2 wiggle</option><option value="sine">Sine (Gaussian L2)</option></select>
       </label>
@@ -42,12 +39,13 @@ const toggles = [
         <input id="ctl-bandwidth-ratio" v-model.lazy.number="model.bandwidthRatio" type="range" min="0.1" max="1.5" step="0.05" />
       </label>
       <label v-for="[key, id, label, braidedOnly] in toggles" :key="key" class="chk">
-        <input :id="`ctl-${id}`" v-model="model[key]" type="checkbox" :disabled="braidedOnly && model.visMethod !== 'braided'" />{{ label }}
+        <input :id="`ctl-${id}`" v-model="model[key]" type="checkbox" :disabled="braidedOnly && !model.branching" />{{ label }}
       </label>
       <label class="chk"><input id="ctl-legend" v-model="model.legendVisible" type="checkbox" />Show legend</label>
       <div class="actions">
         <button id="btn-svg" :disabled="!model.result" @click="$emit('download')">SVG</button>
       </div>
+    <p class="custom-data-note">For any inquiries, please contact us at pkuimhexin@gmail.com.</p>
     </div>
   </aside>
 </template>

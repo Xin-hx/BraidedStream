@@ -48,13 +48,13 @@ describe("exact performance optimizations", () => {
 
   it("reuses bandwidth analysis for layout changes and invalidates it for bandwidth changes", () => {
     const prepared = preparePipeline(dataset);
-    const first = prepared.run({ braided: { debug: true } });
-    const changed = prepared.run({ baselineMode: "sine", layoutOrder: ["a", "b"], braided: { debug: true } });
+    const first = prepared.run({ debug: true });
+    const changed = prepared.run({ baselineMode: "sine", layoutOrder: ["a", "b"], debug: true });
     expect(changed.pid).toBe(first.pid);
-    expect(changed).toEqual(runPipeline(dataset, { baselineMode: "sine", layoutOrder: ["a", "b"], braided: { debug: true } }));
-    expect(prepared.run({ braided: { bandwidthRatio: .8 } }).pid).not.toBe(first.pid);
+    expect(changed).toEqual(runPipeline(dataset, { baselineMode: "sine", layoutOrder: ["a", "b"], debug: true }));
+    expect(prepared.run({ bandwidthRatio: .8 }).pid).not.toBe(first.pid);
     expect(() => prepared.run({ layoutOrder: ["a", "a"] })).toThrow(/each layer/);
-    expect(() => prepared.run({ braided: { bandwidthRatio: 0 } })).toThrow(/positive/);
+    expect(() => prepared.run({ bandwidthRatio: 0 })).toThrow(/positive/);
   });
 
   it("keeps finite quantiles when an interval density overflows", () => {

@@ -43,17 +43,17 @@ const dataset: InputDataset = {
     { components: [{ kind: 'uniform', low: 1, high: 5, mass: 1 }] },
   ] }],
 };
-const result = runPipeline(dataset, { braided: { bandwidthRatio: 0.3 } });
+const result = runPipeline(dataset, { bandwidthRatio: 0.3 });
 const prepared = { dataset, result };
 const chart = braidedStream()
-  .options({ width: 1180, height: 620 })
+  .renderOptions({ width: 1180, height: 620 })
   .on('hover.app', event => { /* 用事件数据展示 tooltip */ })
   .on('leave.app', () => { /* 隐藏 tooltip */ });
 
 const main = select(svg).datum(prepared);
 main.call(chart);
 const filter = streamTimeFilter().on('rangechange.app', ({ start, end }) => {
-  main.call(chart.options({ start, end }));
+  main.call(chart.renderOptions({ start, end }));
 });
 select(filterSvg).datum(prepared).call(filter);
 
@@ -64,7 +64,7 @@ filter.destroy(select(filterSvg));
 
 也可直接把 `InputDataset` 绑定到主图，由包计算结果。传入预计算结果时，切换配色、显示选项和时间窗口不会重新计算算法。时间窗口为包含两端的索引区间；`null` measure 表示缺失观测。
 
-Vis method 提供 `Streamgraph` 基础色带和 `Braided stream` 编织分支两种模式；基础版使用 `.options({ visMethod: 'streamgraph' })`。密度渐变、分支描边和时间截面仅用于编织模式。
+`braidOptions({ envelope, branching })` 可独立控制外侧变形空间与 Mode 分叉，二者默认开启；两者均关闭时为基础堆叠色带。`renderOptions(...)` 控制尺寸、颜色与绘制标记。分支描边和时间截面仅在 branching 开启时使用。
 
 包输出 ESM、TypeScript 声明和图表 CSS，D3 7 为 peer dependency：
 

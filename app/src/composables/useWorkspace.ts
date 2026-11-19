@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, reactive, shallowRef, watch } from "vue";
 import type { InputDataset, PipelineResult } from "braided-stream/core";
-import type { ChartOptions, DisplayLayer, HoverEvent, VisMethod } from "braided-stream";
+import type { RenderOptions, DisplayLayer, HoverEvent } from "braided-stream";
 import { TCM_COLORS } from "../../../examples/converters/tcmConverter";
 import { loadAppearance, saveAppearance } from "../lib/appearance";
 import { createAnalysisTask, type ImportAcceptance, type AnalysisResult } from "../lib/analysis-task";
@@ -21,7 +21,7 @@ export function useWorkspace() {
     datasetId: "illustration" as keyof typeof datasets | "custom",
     customName: "", customAvailable: false, computing: false,
     data: shallowRef<LoadedData | null>(null), result: shallowRef<PipelineResult | null>(null),
-    visMethod: "braided" as VisMethod, baseline: "wiggle" as "wiggle" | "sine", bandwidthRatio: 0.3,
+    envelope: true, branching: true, baseline: "wiggle" as "wiggle" | "sine", bandwidthRatio: 0.3,
     smoothContours: true, showEnvelopeStroke: false, showRepresentativeStroke: false,
     showTimeCell: false, showBranchStroke: false, showYAxis: true,
     selectedLayer: null as string | null,
@@ -36,7 +36,8 @@ export function useWorkspace() {
   let primed: { data: LoadedData; analysis: AnalysisResult; key: string } | undefined;
   const analysisOptions = computed<import("braided-stream/core").PipelineOptions>(() => ({
     baselineMode: model.baseline,
-    braided: { bandwidthRatio: model.bandwidthRatio, debug: true },
+    bandwidthRatio: model.bandwidthRatio, debug: true,
+    envelope: model.envelope, branching: model.branching,
   }));
   const analysisKey = () => JSON.stringify([analysisOptions.value, model.sort]);
   let version = 0;
@@ -92,7 +93,7 @@ export function useWorkspace() {
   }
 
   watch(() => model.datasetId, loadData, { immediate: true, flush: "sync" });
-  watch(() => [model.data, model.baseline, model.bandwidthRatio, model.sort], async () => {
+  watch(() => [model.data, model.baseline, model.bandwidthRatio, model.sort, model.envelope, model.branching], async () => {
     const current = ++computeVersion;
     const source = model.data;
     if (!source) { model.computing = false; return; }
@@ -114,16 +115,16 @@ export function useWorkspace() {
       model.error = error instanceof Error ? error.message : String(error);
     } finally { if (current === computeVersion) model.computing = false; }
   });
-  watch(() => [model.start, model.end, model.visMethod], () => { model.hover = null; });
+  watch(() => [model.start, model.end, model.envelope, model.branching], () => { model.hover = null; });
   watch(() => model.legendVisible, () => { model.legendMinimized = false; });
   const colors = computed(() => {
     const prefix = `${model.datasetId}:`;
     return Object.fromEntries(Object.entries(model.appearance.colors)
       .filter(([key]) => key.startsWith(prefix)).map(([key, color]) => [key.slice(prefix.length), color]));
   });
-  const chartOptions = computed<ChartOptions>(() => ({
+  const chartOptions = computed<RenderOptions>(() => ({
     layers: model.data?.layers, palette: model.appearance.palette, colorOverrides: colors.value,
-    start: model.start, end: model.end, visMethod: model.visMethod, smoothContours: model.smoothContours,
+    start: model.start, end: model.end, smoothContours: model.smoothContours,
     showEnvelopeStroke: model.showEnvelopeStroke, showRepresentativeStroke: model.showRepresentativeStroke,
     showTimeCell: model.showTimeCell, showBranchStroke: model.showBranchStroke, showYAxis: model.showYAxis,
     highlightLayer: model.selectedLayer,
