@@ -2,7 +2,7 @@ import { validateInput, type InputDataset, type MeasureComponent } from "braided
 
 export const IMPORT_LIMITS = { bytes: 25 * 1024 * 1024, rows: 100_000, columns: 512, cells: 500_000, timeCells: 50_000 };
 export type Cell = string | number | boolean | Date | null;
-export type ImportSource = { kind: "table"; sheets: { name: string; rows: Cell[][] }[] } | { kind: "unified"; dataset: InputDataset };
+export type ImportSource = { kind: "table"; sheets: { name: string; rows: Cell[][] }[]; recordPath?: "$[]" | "$.rows[]" } | { kind: "unified"; dataset: InputDataset };
 export interface ImportMapping {
   layout: "long" | "wide" | "samples";
   time: string;
@@ -26,6 +26,8 @@ export interface ImportPreview {
   rows: { number: number; cells: string[] }[];
   rowCount: number;
   mapping: ImportMapping;
+  recordPath?: string;
+  structure?: { layers: number; times: string[]; layerIds: string[] };
 }
 export interface ImportedData {
   dataset: InputDataset;
@@ -80,7 +82,7 @@ export function jsonSource(value: unknown): ImportSource {
   for (const [index, record] of records.entries()) {
     if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error(`JSON record ${index + 1} must be an object.`);
     for (const [key, cell] of Object.entries(record)) {
-      if (cell !== null && !["string", "number", "boolean"].includes(typeof cell)) throw new Error(`JSON record ${index + 1}, ${key}: nested values need to be flattened first. You can also use the unified JSON template.`);
+      if (cell !== null && !["string", "number", "boolean"].includes(typeof cell)) throw new Error(`JSON record ${index + 1}, ${key}: nested values need to be flattened first, or represented as a dataset with times, layers and measures.`);
       columns.add(key);
     }
   }
@@ -88,12 +90,15 @@ export function jsonSource(value: unknown): ImportSource {
   if (keys.length > IMPORT_LIMITS.columns || keys.length * records.length > IMPORT_LIMITS.cells) throw new Error("JSON exceeds the browser's column/cell limit. Import a smaller range.");
   const rows: Cell[][] = [keys, ...records.map(record => keys.map(key => Object.hasOwn(record, key) ? record[key] as Cell : null))];
   checkTable(rows);
-  return { kind: "table", sheets: [{ name: "JSON records", rows }] };
+  return { kind: "table", sheets: [{ name: "JSON records", rows }], recordPath: Array.isArray(value) ? "$[]" : "$.rows[]" };
 }
 
 export function makePreview(source: ImportSource, sheet = 0, headerRow = 1): ImportPreview {
   const mapping: ImportMapping = { layout: "long", time: "", groups: [], members: [], representation: "ensemble", support: "points", lower: "", upper: "", values: [], weight: "", timeOrder: "auto", missing: "skip" };
-  if (source.kind === "unified") return { kind: "unified", sheets: [], sheet: 0, headerRow: 1, columns: [], rows: [], rowCount: source.dataset.times.length, mapping };
+  if (source.kind === "unified") return {
+    kind: "unified", sheets: [], sheet: 0, headerRow: 1, columns: [], rows: [], rowCount: source.dataset.times.length, mapping,
+    structure: { layers: source.dataset.layers.length, times: source.dataset.times.slice(0, 4), layerIds: source.dataset.layers.slice(0, 4).map(layer => layer.id) },
+  };
   const selected = source.sheets[sheet];
   if (!selected) throw new Error("Choose an available worksheet.");
   checkTable(selected.rows);
@@ -116,7 +121,7 @@ export function makePreview(source: ImportSource, sheet = 0, headerRow = 1): Imp
   return {
     kind: "table", sheets: source.sheets.map(s => s.name), sheet, headerRow, columns,
     rows: selected.rows.slice(headerRow, headerRow + 8).map((cells, offset) => ({ number: headerRow + offset + 1, cells: columns.map((_, i) => cellText(cells[i]).slice(0, 160)) })),
-    rowCount: selected.rows.slice(headerRow).filter(row => row.some(value => !empty(value))).length, mapping,
+    rowCount: selected.rows.slice(headerRow).filter(row => row.some(value => !empty(value))).length, mapping, recordPath: source.recordPath,
   };
 }
 

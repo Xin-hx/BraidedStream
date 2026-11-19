@@ -7,6 +7,6 @@ artifacts/
 *.log
 *.zip
 
-# Private clinical records stay on this machine, including legacy locations.
+# Private
 **/TCMRecord.csv
 examples/data/private/

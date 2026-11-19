@@ -3,18 +3,27 @@ import { describe, expect, it, vi } from "vitest";
 import { parseImport } from "../src/lib/read-import";
 import { convertSource, makePreview, jsonSource, IMPORT_LIMITS, type ImportSource, type ImportMapping } from "../src/lib/import-data";
 
-const settings = { encoding: "utf-8", delimiter: "auto" } as const;
 const bytes = (text: string) => new TextEncoder().encode(text).buffer;
-async function csv(text: string) { return parseImport(bytes(text), "csv", settings); }
+async function csv(text: string) { return parseImport(bytes(text), "csv"); }
 function convert(source: ImportSource, overrides: Partial<ImportMapping> = {}, sheet = 0, header = 1) {
   const preview = makePreview(source, sheet, header);
   return convertSource(source, preview, { ...preview.mapping, ...overrides });
 }
 
 describe("local file adapters", () => {
+  it.each(["le", "be"] as const)("detects BOM-marked UTF-16 %s and tab separators without settings", async endian => {
+    const content = Buffer.from("time\tcategory\tvalue\n2024-01-01\tNorth\t2", "utf16le");
+    if (endian === "be") content.swap16();
+    const input = new Uint8Array([...(endian === "le" ? [0xff, 0xfe] : [0xfe, 0xff]), ...content]);
+    const data = convert(await parseImport(input.buffer, "csv"));
+    expect(data.dataset.times).toEqual(["2024-01-01"]);
+    expect(data.dataset.layers[0].id).toBe("North");
+    expect(data.dataset.layers[0].measures[0]?.components).toEqual([{ kind: "atom", value: 2, mass: 1 }]);
+  });
+
   it("reads quoted CSV with a BOM, guesses a separator, sorts times and normalizes sample weights", async () => {
     const progress = vi.fn();
-    const source = await parseImport(bytes('\uFEFFtime;category;value;weight\n2024-01-02;"A, group";0;1\n2024-01-01;"A, group";10;1\n2024-01-01;"A, group";20;3'), "csv", settings, progress);
+    const source = await parseImport(bytes('\uFEFFtime;category;value;weight\n2024-01-02;"A, group";0;1\n2024-01-01;"A, group";10;1\n2024-01-01;"A, group";20;3'), "csv", progress);
     const data = convert(source);
     expect(data.dataset.times).toEqual(["2024-01-01", "2024-01-02"]);
     expect(data.dataset.layers[0].measures[0]?.components).toEqual([{ kind: "atom", value: 10, mass: .25 }, { kind: "atom", value: 20, mass: .75 }]);
@@ -44,7 +53,7 @@ describe("local file adapters", () => {
 
   it("reads a real multi-sheet XLSX, selects a header row and converts Excel date cells", async () => {
     const file = readFileSync(new URL("./fixtures/custom-data.xlsx", import.meta.url));
-    const source = await parseImport(new Uint8Array(file).buffer, "xlsx", settings);
+    const source = await parseImport(new Uint8Array(file).buffer, "xlsx");
     expect(makePreview(source).sheets).toEqual(["Observations", "Series"]);
     expect(convert(source).summary.observations).toBe(4);
     const result = convert(source, {}, 1, 2);
@@ -55,9 +64,11 @@ describe("local file adapters", () => {
   });
 
   it("accepts flat JSON records or unified measures without inventing sample counts", async () => {
-    const source = await parseImport(bytes('[{"date":"t1","group":"A","value":2},{"date":"t1","group":"A","value":4}]'), "json", settings);
+    const source = await parseImport(bytes('[{"date":"t1","group":"A","value":2},{"date":"t1","group":"A","value":4}]'), "json");
+    expect(makePreview(source).recordPath).toBe("$[]");
     expect(convert(source).dataset.layers[0].measures[0]?.components).toHaveLength(2);
     const unified = jsonSource({ times: ["t1"], layers: [{ id: "A", measures: [{ components: [{ kind: "uniform", low: 1, high: 4, mass: 1 }] }] }] });
+    expect(makePreview(unified).structure).toEqual({ layers: 1, times: ["t1"], layerIds: ["A"] });
     const result = convert(unified);
     expect(result.summary.observations).toBeNull();
     expect(result.sampleSize).toEqual({});
@@ -78,7 +89,7 @@ describe("local file adapters", () => {
 
   it("rejects malformed input and conflicting column roles", async () => {
     await expect(csv('time,category,value\nt1,"A,2')).rejects.toThrow(/CSV/);
-    await expect(parseImport(bytes("{"), "json", settings)).rejects.toThrow(/Invalid JSON/);
+    await expect(parseImport(bytes("{"), "json")).rejects.toThrow(/Invalid JSON/);
     expect(() => jsonSource([{ time: "t1", value: { samples: [1] } }])).toThrow(/nested/);
     const source = await csv("time,category,value\nt1,A,2");
     expect(() => convert(source, { values: ["0"] })).toThrow(/one role/);
@@ -96,7 +107,7 @@ describe("local file adapters", () => {
       ...Array.from({ length: 1000 }, (_, i) => [String(i), ...Array(51).fill(1)]),
     ] }] };
     expect(() => convert(source)).toThrow(/50,000/);
-    await expect(parseImport(new ArrayBuffer(IMPORT_LIMITS.bytes + 1), "csv", settings)).rejects.toThrow(/25 MB/);
+    await expect(parseImport(new ArrayBuffer(IMPORT_LIMITS.bytes + 1), "csv")).rejects.toThrow(/25 MB/);
   });
 
   it("uses explicit composite groups and member IDs to define each ensemble", async () => {

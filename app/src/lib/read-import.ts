@@ -1,8 +1,7 @@
 import Papa from "papaparse";
 import { checkTable, jsonSource, IMPORT_LIMITS, type ImportSource, type ProgressCallback, type Cell } from "./import-data";
 
-export interface ReadSettings { encoding: "utf-8" | "utf-16le" | "gb18030"; delimiter: "auto" | "," | ";" | "\t" }
-export async function parseImport(bytes: ArrayBuffer, extension: string, settings: ReadSettings, progress: ProgressCallback = () => undefined): Promise<ImportSource> {
+export async function parseImport(bytes: ArrayBuffer, extension: string, progress: ProgressCallback = () => undefined): Promise<ImportSource> {
   if (bytes.byteLength > IMPORT_LIMITS.bytes) throw new Error("Choose a file smaller than 25 MB.");
   if (extension === "xlsx") {
     progress({ label: "Opening Excel workbook" });
@@ -13,13 +12,19 @@ export async function parseImport(bytes: ArrayBuffer, extension: string, setting
     return { kind: "table", sheets: usable.map(sheet => ({ name: sheet.sheet, rows: sheet.data as Cell[][] })) };
   }
   let text: string;
-  try { text = new TextDecoder(settings.encoding, { fatal: true }).decode(bytes).replace(/^\uFEFF/, ""); }
-  catch { throw new Error("Text could not be decoded. Try UTF-16 or GB18030 in the encoding selector, or export as UTF-8."); }
+  progress({ label: "Detecting text encoding" });
+  const { detect } = await import("jschardet");
+  const data = new Uint8Array(bytes);
+  const detected = detect(data).encoding?.toLowerCase() ?? "utf-8";
+  // WHATWG decoders use explicit labels for BOM-marked UTF encodings.
+  const encoding = detected === "utf-8-sig" ? "utf-8" : detected === "utf-16" ? data[0] === 0xfe ? "utf-16be" : "utf-16le" : detected;
+  try { text = new TextDecoder(encoding, { fatal: true }).decode(bytes).replace(/^\uFEFF/, ""); }
+  catch { throw new Error("This text encoding could not be read. Export the file as UTF-8 and try again."); }
   if (!text.trim()) throw new Error("The file is empty.");
   if (extension === "json") {
     progress({ label: "Reading JSON records" });
     let value: unknown;
-    try { value = JSON.parse(text); } catch { throw new Error("Invalid JSON. Check quotes, commas and brackets, or start with the JSON template."); }
+    try { value = JSON.parse(text); } catch { throw new Error("Invalid JSON. Check quotes, commas and brackets."); }
     return jsonSource(value);
   }
   if (extension !== "csv") throw new Error("Choose a .csv, .xlsx or .json file. Save legacy .xls files as .xlsx first.");
@@ -27,7 +32,7 @@ export async function parseImport(bytes: ArrayBuffer, extension: string, setting
   let cellCount = 0;
   let failure: Error | undefined;
   const config = {
-    delimiter: settings.delimiter === "auto" ? "" : settings.delimiter,
+    delimiter: "",
     skipEmptyLines: false, chunkSize: 256 * 1024,
     chunk(result: Papa.ParseResult<string[]>, parser: Papa.Parser) {
       const error = result.errors.find(error => error.code !== "UndetectableDelimiter");

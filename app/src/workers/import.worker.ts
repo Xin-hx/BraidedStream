@@ -15,7 +15,7 @@ async function command(payload: ImportCommand, progress: ProgressCallback): Prom
       reader.onload = () => resolve(reader.result as ArrayBuffer);
       reader.readAsArrayBuffer(payload.file);
     });
-    source = await parseImport(bytes, payload.file.name.split(".").at(-1)!.toLowerCase(), payload.settings, progress);
+    source = await parseImport(bytes, payload.file.name.split(".").at(-1)!.toLowerCase(), progress);
     preview = makePreview(source);
     return { type: "preview", preview };
   }
