@@ -23,11 +23,11 @@ function draw() {
 }
 function drawOverview() {
   if (!filter.value || !datum.value) return;
-  const { layers, colorOverrides, palette, start, end } = props.options;
-  select(filter.value).datum(datum.value).call(overview.options({ layers, colorOverrides, palette, start, end }));
+  const { layers, colorOverrides, palette, formatTimeTick, start, end } = props.options;
+  select(filter.value).datum(datum.value).call(overview.options({ layers, colorOverrides, palette, formatTimeTick, start, end }));
 }
 watch(() => [datum.value, props.options], draw, { flush: "post" });
-watch([datum, () => props.options.layers, () => props.options.colorOverrides, () => props.options.palette, () => props.options.start, () => props.options.end], drawOverview, { flush: "post" });
+watch([datum, () => props.options.layers, () => props.options.colorOverrides, () => props.options.palette, () => props.options.formatTimeTick, () => props.options.start, () => props.options.end], drawOverview, { flush: "post" });
 onMounted(() => { draw(); drawOverview(); });
 onBeforeUnmount(() => {
   if (svg.value) chart.destroy(select(svg.value));

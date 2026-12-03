@@ -116,7 +116,16 @@ describe("Vue app consumer", () => {
     pending[0].resolve(ok("category,time,value\na,t1,1\na,t2,2"));
     await flushPromises();
     const count = runAnalysis.mock.calls.length;
-    await wrapper.get("#ctl-bandwidth-ratio").setValue("0.5");
+    const bandwidth = wrapper.get<HTMLInputElement>("#ctl-bandwidth-ratio");
+    const bandwidthOutput = wrapper.get('output[for="ctl-bandwidth-ratio"]');
+    expect(bandwidthOutput.text()).toBe("0.30");
+    bandwidth.element.value = "0.5";
+    await bandwidth.trigger("input");
+    expect(bandwidth.element.valueAsNumber).toBe(0.5);
+    expect(bandwidthOutput.text()).toBe("0.50");
+    expect(runAnalysis.mock.calls.length).toBe(count);
+    await bandwidth.trigger("change");
+    expect(bandwidthOutput.text()).toBe("0.50");
     expect(runAnalysis.mock.calls.length).toBe(count + 1);
     await wrapper.get("#ctl-dataset").setValue("tcm");
     const signal = fetchMock.mock.calls.at(-1)![1]!.signal!;
@@ -135,7 +144,7 @@ describe("Vue app consumer", () => {
     const names = () => wrapper.findAll(".legend-name").map(item => item.text());
     const expandedOrder = names();
     const header = wrapper.get(".legend-header").element;
-    expect(wrapper.get("#legend").element.parentElement).toBe(wrapper.get(".chart-stage").element);
+    expect(wrapper.get("#legend").element.parentElement).toBe(wrapper.get(".content").element);
     await wrapper.get('[aria-label="Minimize legend"]').trigger("click");
     expect(names()).toEqual(expandedOrder);
     expect(wrapper.get(".legend-header").element).toBe(header);

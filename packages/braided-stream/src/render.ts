@@ -56,6 +56,7 @@ export function dimensions(input: Dimensions) {
 export interface RenderInput extends Dimensions {
   layers: readonly DisplayLayer[];
   times: readonly string[];
+  formatTimeTick?: (time: string) => string;
   result: PipelineResult;
   colorOverrides?: Readonly<Record<string, string>>;
   palette?: PaletteId;
@@ -74,6 +75,7 @@ export interface RenderInput extends Dimensions {
 export interface TimeFilterInput extends Dimensions {
   layers: readonly DisplayLayer[];
   times: readonly string[];
+  formatTimeTick?: RenderInput["formatTimeTick"];
   result: PipelineResult;
   layoutOrder?: string[];
   colorOverrides?: Readonly<Record<string, string>>;
@@ -116,6 +118,7 @@ type RenderCache = {
   geometry: InterpolatedBraidedGeometry;
   paths: Map<string, string>;
   axes?: boolean;
+  formatTimeTick?: RenderInput["formatTimeTick"];
 };
 const renderCaches = new WeakMap<SVGSVGElement, RenderCache>();
 
@@ -166,8 +169,9 @@ export function renderChart(svg: SVGSVGElement, input: RenderInput): ChartCoordi
   svg.setAttribute("width", "100%");
   const root = select(svg).classed("braided-stream", true);
   const axes = root.selectAll<SVGGElement, null>("g.chart-axes").data([null]).join("g").attr("class", "chart-axes");
-  if (cache.axes !== input.showYAxis) {
+  if (cache.axes !== input.showYAxis || cache.formatTimeTick !== input.formatTimeTick) {
     cache.axes = input.showYAxis;
+    cache.formatTimeTick = input.formatTimeTick;
     axes.selectAll("*").remove();
     if (input.showYAxis) axes.append("g").attr("class", "grid").attr("transform", `translate(${M.left},0)`)
       .call(axisLeft(y).ticks(5).tickSize(-IW).tickFormat(() => "")).select(".domain").remove();
@@ -175,7 +179,8 @@ export function renderChart(svg: SVGSVGElement, input: RenderInput): ChartCoordi
     const step = Math.max(1, Math.ceil(indices.length / 10));
     for (let t = firstTime; t <= lastTime; t += step) xTicks.push(t);
     if (xTicks.at(-1) !== lastTime) xTicks.push(lastTime);
-    const labels = new Map(xTicks.map(t => [xValues[t], tickLabel(input.times[t] ?? "")]));
+    const formatTimeTick = input.formatTimeTick ?? tickLabel;
+    const labels = new Map(xTicks.map(t => [xValues[t], formatTimeTick(input.times[t] ?? "")]));
     axes.append("g").attr("class", "axis").attr("transform", `translate(0,${H - M.bottom})`)
       .call(axisBottom(x).tickValues(xTicks.map(t => xValues[t])).tickFormat(value => labels.get(Number(value)) ?? ""));
     if (input.showYAxis) {
@@ -254,6 +259,8 @@ export function renderTimeFilter(svg: SVGSVGElement, input: TimeFilterInput): ()
   const { width: W, margin: M } = dimensions(input);
   const IW = W - M.left - M.right;
   const filterHeight = 92;
+  const trackTop = 8;
+  const trackBottom = 62;
   svg.setAttribute("viewBox", `0 0 ${W} ${filterHeight}`);
   svg.setAttribute("width", "100%");
   svg.setAttribute("height", String(filterHeight));
@@ -288,10 +295,11 @@ export function renderTimeFilter(svg: SVGSVGElement, input: TimeFilterInput): ()
   root
     .append("rect")
     .attr("x", M.left)
-    .attr("y", 8)
+    .attr("y", trackTop)
     .attr("width", IW)
-    .attr("height", 54)
-    .attr("fill", "var(--accent-soft, #e8f1f8)")
+    .attr("height", trackBottom - trackTop)
+    .attr("rx", 6)
+    .attr("fill", "var(--surface-subtle, #f8f9fa)")
     .attr("stroke", "var(--line, #e5e7eb)");
   for (let i = 0; i < orderedLayers.length; i += 1) {
     root
@@ -312,16 +320,60 @@ export function renderTimeFilter(svg: SVGSVGElement, input: TimeFilterInput): ()
       .attr("fill-opacity", 0.76);
   }
 
-  const ticks = [0, Math.round((tLen - 1) / 2), tLen - 1].filter((value, i, all) => all.indexOf(value) === i);
-  root
+  const tickCount = Math.min(tLen, 9);
+  const ticks = Array.from({ length: tickCount }, (_, i) => Math.round(i * (tLen - 1) / (tickCount - 1)));
+  const formatTimeTick = input.formatTimeTick ?? tickLabel;
+  const axis = root
     .append("g")
-    .attr("transform", "translate(0,62)")
-    .call(axisBottom(x).tickValues(ticks).tickFormat((t) => tickLabel(input.times[Number(t)] ?? "")));
+    .attr("class", "axis")
+    .attr("transform", `translate(0,${trackBottom})`)
+    .call(axisBottom(x).tickValues(ticks).tickSize(0).tickPadding(7).tickFormat((t) => formatTimeTick(input.times[Number(t)] ?? "")));
+  axis.select(".domain").remove();
+  const labels = axis.selectAll<SVGGElement, number>(".tick").nodes().map((node, i) => {
+    const label = node.querySelector("text")!;
+    const halfWidth = (label.getComputedTextLength?.() || (label.textContent?.length ?? 0) * 7) / 2;
+    const center = x(ticks[i]);
+    return { node, left: center - halfWidth, right: center + halfWidth };
+  });
+  const labelGap = 8;
+  const last = labels.at(-1)!;
+  let nextLeft = labels[0].right + labelGap;
+  for (const label of labels.slice(1)) {
+    if (label.left < nextLeft || (label !== last && label.right + labelGap > last.left)) {
+      label.node.remove();
+    } else {
+      nextLeft = label.right + labelGap;
+    }
+  }
+
+  const selection = root.append("g");
+  // D3's invisible rectangles keep the full-height drag targets behind these grips.
+  const grips = root.append("g")
+    .attr("aria-hidden", "true")
+    .attr("pointer-events", "none")
+    .attr("fill", "none")
+    .selectAll("g")
+    .data([0, 1])
+    .join("g")
+    .attr("class", "brush-grip");
+  grips.append("rect")
+    .attr("x", -7).attr("y", -12).attr("width", 14).attr("height", 24).attr("rx", 3)
+    .attr("fill", "var(--line, #e5e7eb)")
+    .attr("stroke", "var(--muted, #6b7280)").attr("stroke-opacity", 0.65);
+  grips.append("path")
+    .attr("d", "M-3,-5v10 M0,-5v10 M3,-5v10")
+    .attr("stroke", "var(--muted, #6b7280)").attr("stroke-linecap", "round");
 
   let activeView: Window | null = null;
   const brush = brushX()
     .touchable(() => Boolean(svg.ownerDocument.defaultView?.navigator.maxTouchPoints))
-    .extent([[M.left, 8], [W - M.right, 62]])
+    .extent([[M.left, trackTop], [W - M.right, trackBottom]])
+    .handleSize(16)
+    .on("start.grip brush.grip end.grip", (event) => {
+      const range = event.selection as [number, number] | null;
+      grips.attr("display", range ? null : "none");
+      if (range) grips.attr("transform", side => `translate(${range[side]},${(trackTop + trackBottom) / 2})`);
+    })
     .on("start", (event) => { activeView = event.sourceEvent?.view ?? null; })
     .on("end", (event) => {
       activeView = null;
@@ -331,12 +383,12 @@ export function renderTimeFilter(svg: SVGSVGElement, input: TimeFilterInput): ()
       const end = Math.round(x.invert(right));
       input.onChange(Math.min(start, end), Math.max(start, end));
     });
-  const selection = root
-    .append("g")
-    .call(brush)
-    .call(brush.move, [x(input.start), x(input.end)]);
-  selection.select(".selection").attr("fill", "var(--accent, #0072b2)").attr("fill-opacity", 0.18);
-  selection.selectAll(".handle").attr("fill", "var(--accent-soft, #e8f1f8)").attr("stroke", "var(--accent, #0072b2)");
+  selection.call(brush).call(brush.move, [x(input.start), x(input.end)]);
+  selection.select(".selection")
+    .attr("rx", 6)
+    .attr("fill", "var(--accent, #0072b2)").attr("fill-opacity", 0.07)
+    .attr("stroke", "var(--muted, #6b7280)").attr("stroke-opacity", 0.35);
+  selection.selectAll(".handle").attr("fill", "transparent");
   selection.select(".overlay").attr("cursor", "crosshair");
   return () => {
     selection.on(".brush", null);

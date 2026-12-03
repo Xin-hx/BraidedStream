@@ -16,9 +16,8 @@ const ImportDataDialog = defineAsyncComponent(() => import("./components/ImportD
   <div class="layout">
     <ControlPanel :model="model" @download="chart?.download()" @import="importOpen = true" @clear-import="clearImport" />
     <main class="content">
-      <ChartHost ref="chart" :model="model" :options="chartOptions">
-        <LayerLegend :model="model" :colors="colors" @save="save" />
-      </ChartHost>
+      <ChartHost ref="chart" :model="model" :options="chartOptions" />
+      <LayerLegend :model="model" :colors="colors" @save="save" />
       <ChartTooltip :model="model" />
       <div id="costs" class="costs" role="status">
         <template v-if="model.error">{{ model.error }}</template>

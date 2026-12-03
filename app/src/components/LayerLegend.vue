@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { ChevronDown, ChevronUp, Layers3, RotateCcw, X } from "@lucide/vue";
+import { computed, onBeforeUnmount, ref } from "vue";
+import { ChevronDown, GripHorizontal, Layers3, Maximize2, Minimize2, RotateCcw, X } from "@lucide/vue";
 import { colorForLayer } from "braided-stream";
 import type { WorkspaceState } from "../composables/useWorkspace";
 
 const props = defineProps<{ model: WorkspaceState; colors: Record<string, string> }>();
 const emit = defineEmits<{ save: [] }>();
+const legend = ref<HTMLElement>();
+const position = ref<{ x: number; y: number }>();
+let drag: { pointerId: number; offsetX: number; offsetY: number; listeners: AbortController } | undefined;
+const positionStyle = computed(() => {
+  if (!position.value) return;
+  const { x, y } = position.value;
+  return { left: `${x}%`, top: `${y}%`, right: "auto", transform: `translate(${-x}%, ${-y}%)` };
+});
 const palettes = { reference: "Reference", tableau10: "Tableau 10", set2: "Set 2", paired: "Paired" };
 const ids = computed(() => {
   const { result, sort } = props.model;
@@ -13,15 +21,74 @@ const ids = computed(() => {
 });
 function color(id: string) { return colorForLayer(props.model.data?.layers ?? [], id, props.colors, props.model.appearance.palette); }
 function reset(id: string) { delete props.model.appearance.colors[`${props.model.datasetId}:${id}`]; emit("save"); }
+
+function moveLegend(left: number, top: number) {
+  const panel = legend.value;
+  const workspace = panel?.parentElement;
+  if (!workspace || !panel) return;
+  const bounds = workspace.getBoundingClientRect();
+  const { width, height } = panel.getBoundingClientRect();
+  // Store a fraction of the free space so the panel stays inside the workspace as either resizes.
+  position.value = {
+    x: Math.min(100, Math.max(0, 100 * (left - bounds.left) / Math.max(1, bounds.width - width))),
+    y: Math.min(100, Math.max(0, 100 * (top - bounds.top) / Math.max(1, bounds.height - height))),
+  };
+}
+
+function startDrag(event: PointerEvent) {
+  if (drag || event.button !== 0 || !event.isPrimary || !legend.value) return;
+  const { left, top } = legend.value.getBoundingClientRect();
+  const listeners = new AbortController();
+  drag = { pointerId: event.pointerId, offsetX: event.clientX - left, offsetY: event.clientY - top, listeners };
+  const { signal } = listeners;
+  window.addEventListener("pointermove", dragLegend, { signal });
+  window.addEventListener("pointerup", stopDrag, { signal });
+  window.addEventListener("pointercancel", stopDrag, { signal });
+  window.addEventListener("blur", endDrag, { signal });
+}
+
+function dragLegend(event: PointerEvent) {
+  if (drag?.pointerId !== event.pointerId) return;
+  moveLegend(event.clientX - drag.offsetX, event.clientY - drag.offsetY);
+}
+
+function stopDrag(event: PointerEvent) {
+  if (drag?.pointerId === event.pointerId) endDrag();
+}
+
+function endDrag() {
+  drag?.listeners.abort();
+  drag = undefined;
+}
+onBeforeUnmount(endDrag);
+
+const arrowSteps: Partial<Record<string, [number, number]>> = {
+  ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12],
+};
+function moveWithKey(event: KeyboardEvent) {
+  const step = arrowSteps[event.key];
+  if (!step || !legend.value) return;
+  event.preventDefault();
+  const { left, top } = legend.value.getBoundingClientRect();
+  moveLegend(left + step[0], top + step[1]);
+}
 </script>
 
 <template>
-  <aside v-show="model.legendVisible" id="legend" class="legend" :class="{ 'is-minimized': model.legendMinimized }" aria-label="Layer legend">
+  <aside v-show="model.legendVisible" id="legend" ref="legend" class="legend" :class="{ 'is-minimized': model.legendMinimized }" :style="positionStyle" aria-label="Layer legend">
+    <button
+      class="legend-drag-handle"
+      type="button"
+      aria-label="Move legend"
+      title="Move legend by dragging or using the arrow keys"
+      @pointerdown="startDrag"
+      @keydown="moveWithKey"
+    ><GripHorizontal :size="18" aria-hidden="true" /></button>
     <header class="legend-header">
-      <div class="legend-title"><Layers3 :size="16" aria-hidden="true" /><h2>Legend</h2><span class="legend-count">{{ ids.length }}</span></div>
+      <div v-if="!model.legendMinimized" class="legend-title"><Layers3 :size="16" aria-hidden="true" /><h2>Legend</h2><span class="legend-count">{{ ids.length }}</span></div>
       <div class="legend-actions">
         <button class="legend-icon-button" type="button" :aria-label="model.legendMinimized ? 'Restore legend' : 'Minimize legend'" :title="model.legendMinimized ? 'Expand legend' : 'Collapse legend'" :aria-expanded="!model.legendMinimized" aria-controls="legend-details" @click="model.legendMinimized = !model.legendMinimized">
-          <ChevronDown v-if="model.legendMinimized" :size="16" aria-hidden="true" /><ChevronUp v-else :size="16" aria-hidden="true" />
+          <component :is="model.legendMinimized ? Maximize2 : Minimize2" :size="16" aria-hidden="true" />
         </button>
         <button class="legend-icon-button" type="button" aria-label="Hide legend" title="Hide legend" @click="model.legendVisible = false"><X :size="16" aria-hidden="true" /></button>
       </div>
@@ -58,7 +125,7 @@ function reset(id: string) { delete props.model.appearance.colors[`${props.model
 
     <footer v-if="!model.legendMinimized" class="legend-footer">
       <span v-if="model.status" class="legend-status" role="status">{{ model.status }}</span>
-      <span v-else>Click a layer to focus · Click again to clear</span>
+
     </footer>
   </aside>
 </template>
@@ -84,13 +151,31 @@ function reset(id: string) { delete props.model.appearance.colors[`${props.model
   line-height: 1.5;
   transition: width 160ms ease;
 }
+.legend-drag-handle {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 22px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.legend-drag-handle:hover, .legend-drag-handle:active { background: var(--surface-subtle); color: var(--ink); }
+.legend-drag-handle:active { cursor: grabbing; }
 .legend-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex: 0 0 auto;
   gap: 8px;
-  padding: 12px 12px 10px 16px;
+  padding: 4px 12px 10px 16px;
 }
 .legend-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .legend-title > svg { flex: 0 0 auto; color: var(--muted); }
@@ -142,14 +227,16 @@ function reset(id: string) { delete props.model.appearance.colors[`${props.model
 .legend-footer { flex: 0 0 auto; padding: 10px 16px; border-top: 1px solid var(--surface-subtle); color: var(--muted); font-size: var(--font-small); overflow-wrap: anywhere; }
 .legend-status { color: var(--muted); }
 .legend-empty { margin: 6px 8px; color: var(--muted); }
-.legend.is-minimized { width: min(216px, calc(100% - 32px)); }
-.legend.is-minimized .legend-header { padding-bottom: 6px; }
-.legend.is-minimized .legend-list { padding-top: 0; }
+.legend.is-minimized { width: max-content; max-width: min(216px, calc(100% - 32px)); }
+.legend.is-minimized .legend-header { justify-content: center; padding: 2px 6px 4px; }
+.legend.is-minimized .legend-list { padding: 0 4px 4px; }
+.legend.is-minimized .legend-item { grid-template-columns: 16px minmax(0, 1fr); }
+.legend.is-minimized .legend-swatch { width: 16px; height: 22px; }
 .legend.is-minimized .legend-select { min-height: 30px; padding-block: 3px; }
 .legend-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--layer-color); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); }
 @container (max-width: 400px) {
   .legend { inset: 12px 12px auto auto; width: min(280px, calc(100% - 24px)); max-height: calc(100% - 24px); }
-  .legend.is-minimized { width: min(200px, calc(100% - 24px)); }
+  .legend.is-minimized { max-width: min(200px, calc(100% - 24px)); }
 }
 @container (max-width: 260px) {
   .legend-header { flex-wrap: wrap; }

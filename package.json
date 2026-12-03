@@ -12,6 +12,7 @@
     "test:package": "node tests/integration/package-consumer.mjs",
     "typecheck": "npm run build:package && vue-tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p scripts/figures/tsconfig.json",
     "figures:covid": "npm run build:package && vite-node scripts/figures/generate-covid.ts",
+    "figures:covid-bandwidth": "npm run build:package && vite-node scripts/figures/generate-covid-bandwidth.ts",
     "figures:tcm": "npm run build:package && vite-node scripts/figures/generate-tcm.ts"
   },
   "devDependencies": {

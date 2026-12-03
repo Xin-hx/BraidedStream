@@ -5,6 +5,8 @@ import { TCM_COLORS } from "../../../examples/converters/tcmConverter";
 import { loadAppearance, saveAppearance } from "../lib/appearance";
 import { createAnalysisTask, type ImportAcceptance, type AnalysisResult } from "../lib/analysis-task";
 
+const formatIllustrationTime = (time: string) => Number(time).toFixed(3);
+
 const datasets = {
   illustration: { path: "dataset/illustration.csv" },
   tcm: { path: "dataset/TCMRecord.csv" },
@@ -124,6 +126,7 @@ export function useWorkspace() {
   });
   const chartOptions = computed<RenderOptions>(() => ({
     layers: model.data?.layers, palette: model.appearance.palette, colorOverrides: colors.value,
+    formatTimeTick: model.datasetId === "illustration" ? formatIllustrationTime : undefined,
     start: model.start, end: model.end, smoothContours: model.smoothContours,
     showEnvelopeStroke: model.showEnvelopeStroke, showRepresentativeStroke: model.showRepresentativeStroke,
     showTimeCell: model.showTimeCell, showBranchStroke: model.showBranchStroke, showYAxis: model.showYAxis,
