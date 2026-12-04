@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { buildAnalysisDistribution, preparePipeline } from "braided-stream/core";
 import {
   COVID_BANDWIDTH, COVID_SNAPSHOTS, loadCovidFigureData, writeCovidBandwidthFigures, writeCsv,
@@ -7,7 +7,7 @@ import {
 
 const selection = loadCovidFigureData();
 const { data, start, end } = selection;
-const panelBetas = [0.20, COVID_BANDWIDTH, 0.40, 0.50, 0.60, 0.70, 0.80];
+const panelBetas = Array.from({ length: 8 }, (_, index) => (index + 1) / 10);
 const betas = Array.from({ length: 141 }, (_, index) => (20 + index) / 200);
 const cells = data.layers.flatMap(({ id, measures }) =>
   measures.slice(start, end + 1).map((measure, offset) => ({ id, measure, date: data.times[start + offset] })));
@@ -69,7 +69,6 @@ results.forEach((result) => {
   }
 });
 
-mkdirSync("artifacts/figures", { recursive: true });
 writeCovidBandwidthFigures(selection, results);
 writeCsv("covid-bandwidth-sweep.csv", sweep.flatMap((row) => row.map(({ beta, id, date, bandwidth, modes }, index) => ({
   beta,
@@ -103,11 +102,11 @@ Each interval is the largest consecutive run of tested β values containing ${CO
 
 For a fixed state–week, reflection is equivalent to Gaussian convolution of the even extension of the input measure, restricted to nonnegative values. In continuous one-dimensional Gaussian scale space, increasing the scale cannot create new extrema. An interior mode can merge with an adjacent minimum at a critical scale, where the first and second spatial derivatives of the smoothed density both vanish. At the reflection boundary the first derivative is already zero by symmetry, and the boundary can change from a maximum to a minimum as the second derivative crosses zero. The sweep uses the paper's numerical peak detector and observed ${countIncreases} upward count steps across ${(sweep.length - 1) * cells.length} adjacent state–week comparisons. The detector samples a β-dependent spatial grid, so these results describe the displayed branch counts at the tested settings.
 
-Each \`covid-bandwidth/beta-X.XX/\` directory contains a standalone streamgraph and one KDE per state and original snapshot date (${COVID_SNAPSHOTS.join(", ")}). For a given state and date, all seven KDEs share the same x and density axes. The upper x limit is the largest 99.5th percentile across the seven settings.
+The \`covid-bandwidth/\` directory contains one standalone streamgraph per displayed β.
 
-${panelBetas.map((beta) => `[β = ${beta.toFixed(2)} branches](covid-bandwidth/beta-${beta.toFixed(2)}/branches.svg)`).join(" · ")}
+${panelBetas.map((beta) => `[β = ${beta.toFixed(2)} branches](covid-bandwidth/stream-beta-${beta.toFixed(2)}.svg)`).join(" · ")}
 
 [State–week sweep data](covid-bandwidth-sweep.csv)
 `;
 writeFileSync("artifacts/figures/covid-bandwidth-report.md", report, "utf8");
-console.log(`Wrote ${panelBetas.length} streamgraphs and ${panelBetas.length * data.layers.length * COVID_SNAPSHOTS.length} KDEs under artifacts/figures/covid-bandwidth, plus the sweep and report. Working range ${workingInterval}.`);
+console.log(`Wrote ${panelBetas.length} streamgraphs under artifacts/figures/covid-bandwidth, plus the sweep and report. Working range ${workingInterval}.`);

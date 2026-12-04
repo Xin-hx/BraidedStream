@@ -58,6 +58,8 @@ export type AnalysisDistribution = {
   smoothedMean: number;
   /** Exact location for the zero-bandwidth case; null for a smoothed density. */
   pointMass: number | null;
+  /** Interior valley locations delimiting the KDE mode basins. */
+  basinBoundaries: readonly number[];
 };
 export type AnalysisTopology = Array<Array<AnalysisDistribution | null>>;
 export type BranchTopology = Array<Array<DistributionAnalysis | null>>;
@@ -135,6 +137,7 @@ export function buildAnalysisDistribution(
       integrationBreakpoints: [0, mean],
       smoothedMean: mean,
       pointMass: mean,
+      basinBoundaries: [],
     };
   }
 
@@ -191,6 +194,7 @@ export function buildAnalysisDistribution(
     integrationBreakpoints,
     smoothedMean,
     pointMass: null,
+    basinBoundaries: boundaries,
   };
 }
 

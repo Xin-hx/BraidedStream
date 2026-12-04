@@ -306,11 +306,10 @@ function addDistributionMatrix(
   layerOrder: string[],
   snapshots: string[],
   layout: {
-    x: number; width: number; rowHeight: number; top?: number; densityTitleX?: number;
-    headerY?: number; headerLabels?: string[]; plotPaddingLeft?: number; plotPaddingRight?: number;
+    x: number; width: number; rowHeight: number; top?: number;
+    plotPaddingLeft?: number; plotPaddingRight?: number;
     showDensityTicks?: boolean; tickLabelOffset?: number;
   },
-  singleCell?: { analysis: AnalysisDistribution; maximumValue: number; maximumDensity: number },
 ) {
   const top = layout.top ?? 54;
   const { x: matrixX, width: matrixWidth, rowHeight } = layout;
@@ -324,7 +323,7 @@ function addDistributionMatrix(
   const snapshotIndices = snapshots.map((time) => data.times.indexOf(time));
   const analyses = snapshotIndices.map((time) => layerOrder.map((state) => {
     const layer = data.layers.find((item) => item.id === state)!;
-    return singleCell?.analysis ?? buildAnalysisDistribution(layer.measures[time] ?? null, COVID_BANDWIDTH)!;
+    return buildAnalysisDistribution(layer.measures[time] ?? null, COVID_BANDWIDTH)!;
   }));
   const group = node("g", { class: "snapshot-grid" });
   for (let column = 1; column < snapshots.length; column += 1) {
@@ -347,7 +346,7 @@ function addDistributionMatrix(
       class: "distribution-grid-line",
     }));
   }
-  const densityTitleX = layout.densityTitleX ?? matrixX - 12;
+  const densityTitleX = matrixX - 12;
   const densityTitleY = top + rowHeight * layerOrder.length / 2;
   const densityTitle = text(
     group,
@@ -362,15 +361,15 @@ function addDistributionMatrix(
   snapshotIndices.forEach((time, column) => {
     const cellLeft = matrixX + column * columnWidth;
     const plotLeft = cellLeft + plotPaddingLeft;
-    text(group, layout.headerLabels?.[column] ?? shortTime(data.times[time]), cellLeft + columnWidth / 2, layout.headerY ?? 30, "snapshot-date", "middle");
+    text(group, shortTime(data.times[time]), cellLeft + columnWidth / 2, 30, "snapshot-date", "middle");
 
     analyses[column].forEach((analysis, row) => {
       const state = layerOrder[row];
       const rowTop = top + row * rowHeight;
       const plotTop = rowTop + plotPaddingTop;
       const baseline = rowTop + rowHeight - plotPaddingBottom;
-      const maximumValue = singleCell?.maximumValue ?? analysis.quantile(0.995);
-      const maximumDensity = singleCell?.maximumDensity ?? Math.max(...Array.from({ length: 129 }, (_, index) =>
+      const maximumValue = analysis.quantile(0.995);
+      const maximumDensity = Math.max(...Array.from({ length: 129 }, (_, index) =>
         analysis.density(maximumValue * index / 128)));
       const color = colorForLayer(data.layers, state);
       group.appendChild(node("path", {
@@ -985,6 +984,9 @@ export function writeCovidBandwidthFigures(
   results: readonly PipelineResult[],
 ) {
   const headerHeight = 48;
+  const sidePadding = 20;
+  const width = COVID_STREAM_WIDTH + 2 * sidePadding;
+  const horizontalScale = COVID_STREAM_WIDTH / W;
   const scales = results.map((result) => chartScales(result, data.times, start, end));
   const low = Math.min(...scales.map((scale) => scale.low));
   const high = Math.max(...scales.map((scale) => scale.high));
@@ -993,73 +995,36 @@ export function writeCovidBandwidthFigures(
   const top = M.top;
   const y = (value: number) => bottom - (value - low + pad) / (high - low + 2 * pad) * (bottom - top);
 
-  const snapshots = data.layers.flatMap(({ id, measures }) => COVID_SNAPSHOTS.map((date) => {
-    const measure = measures[data.times.indexOf(date)];
-    const analyses = results.map(({ options }) => {
-      const analysis = buildAnalysisDistribution(measure, options.bandwidthRatio);
-      if (!analysis) throw new Error(`Missing COVID distribution for ${id} on ${date}`);
-      return analysis;
-    });
-    const maximumValue = Math.max(...analyses.map((analysis) => analysis.quantile(.995)));
-    const maximumDensity = Math.max(...analyses.map((analysis) => Math.max(
-      ...Array.from({ length: 129 }, (_, i) => analysis.density(maximumValue * i / 128)),
-      ...analysis.summary.modes.map(({ location }) => analysis.density(location)),
-    )));
-    return { id, date, analyses, maximumValue, maximumDensity };
-  }));
-
-  function save(svg: SVGSVGElement, filename: string) {
-    const serialized = new XMLSerializer().serializeToString(svg);
-    svg.remove();
-    validateGenerated([serialized]);
-    writeFileSync(filename, serialized, "utf8");
-  }
+  const directory = resolve(OUTPUT_DIR, "covid-bandwidth");
+  mkdirSync(directory, { recursive: true });
 
   results.forEach((result, index) => {
     const beta = result.options.bandwidthRatio.toFixed(2);
-    const directory = resolve(OUTPUT_DIR, "covid-bandwidth", `beta-${beta}`);
-    mkdirSync(directory, { recursive: true });
     const label = `COVID forecast branches at β = ${beta}, ${data.times[start]} to ${data.times[end]}`;
-    const svg = standaloneSvg(W, H + headerHeight, 160, label);
+    const svg = standaloneSvg(width, H + headerHeight, 63, label);
     svg.setAttribute("class", "paper-figure");
     svg.setAttribute("data-beta", beta);
-    const title = text(svg, `β = ${beta}`, M.left, 36, "snapshot-date");
+    const title = text(svg, `β = ${beta}`, sidePadding + M.left * horizontalScale, 36, "snapshot-date");
     title.style.fontSize = "28px";
-    result.layoutOrder.slice().reverse().forEach((id, position) => {
-      const x = W - 670 + position * 160;
-      svg.appendChild(node("rect", { x, y: 20, width: 19, height: 19, fill: colorForLayer(data.layers, id), "fill-opacity": .82 }));
-      text(svg, id, x + 28, 36, "bandwidth-legend");
-    });
-    const plot = node("g", { transform: `translate(0 ${headerHeight})` });
+    const plot = node("g", { transform: `translate(${sidePadding} ${headerHeight})` });
     const preview = renderBase(data, result, start, end, false, false);
     const layers = preview.querySelector("g.layers")!;
     const scale = scales[index];
     // Map renderer coordinates through the local scale to the common vertical scale.
     const factor = (scale.high - scale.low + 2 * ((scale.high - scale.low) * .06 || 1)) / (high - low + 2 * pad);
-    layers.setAttribute("transform", `matrix(1 0 0 ${factor} 0 ${y(low) - factor * scale.y(low)})`);
+    layers.setAttribute("transform", `matrix(${horizontalScale} 0 0 ${factor} 0 ${y(low) - factor * scale.y(low)})`);
     plot.appendChild(layers);
     for (const date of COVID_SNAPSHOTS) {
-      const x = scale.x(data.times.indexOf(date));
+      const x = scale.x(data.times.indexOf(date)) * horizontalScale;
       plot.appendChild(node("line", { x1: x, x2: x, y1: top, y2: bottom, class: "snapshot-guide" }));
       text(plot, shortTime(date), x, bottom + 39, "detail-time", "middle");
     }
     svg.appendChild(plot);
     preview.remove();
-    save(svg, resolve(directory, "branches.svg"));
-
-    for (const { id, date, analyses, maximumValue, maximumDensity } of snapshots) {
-      const title = `${id} · ${shortTime(date)} · β = ${beta}`;
-      const kde = standaloneSvg(420, 260, 64, title);
-      kde.setAttribute("class", "paper-figure");
-      kde.setAttribute("data-beta", beta);
-      kde.setAttribute("data-x-maximum", String(maximumValue));
-      kde.setAttribute("data-density-maximum", String(maximumDensity));
-      addDistributionMatrix(kde, data, [id], [date], {
-        x: 0, width: 420, rowHeight: 206, top: 47, headerY: 29, headerLabels: [title],
-        plotPaddingLeft: 102, plotPaddingRight: 22, densityTitleX: 24,
-      }, { analysis: analyses[index], maximumValue, maximumDensity });
-      save(kde, resolve(directory, `kde-${id.toLowerCase()}-${date}.svg`));
-    }
+    const serialized = new XMLSerializer().serializeToString(svg);
+    svg.remove();
+    validateGenerated([serialized]);
+    writeFileSync(resolve(directory, `stream-beta-${beta}.svg`), serialized, "utf8");
   });
 }
 

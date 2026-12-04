@@ -3,7 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App.vue";
 import { createAnalysisProcessor } from "../src/lib/analysis-processor";
-import type { WorkerAnalysisRequest } from "../src/lib/analysis-task";
+import type { AnalysisWorkerRequest } from "../src/lib/analysis-task";
 import type { TaskRequest } from "../src/lib/worker-task";
 const runAnalysis = vi.fn();
 class AnalysisWorker {
@@ -12,11 +12,14 @@ class AnalysisWorker {
   process = createAnalysisProcessor();
   terminated = false;
   terminate() { this.terminated = true; }
-  postMessage({ id, payload }: TaskRequest<WorkerAnalysisRequest>) {
+  postMessage({ id, payload }: TaskRequest<AnalysisWorkerRequest>) {
     queueMicrotask(() => {
       if (this.terminated) return;
       runAnalysis(payload);
-      try { this.onmessage?.({ data: { id, result: this.process(payload) } } as MessageEvent); }
+      try {
+        const result = "cell" in payload ? { distribution: this.process.sample(payload) } : this.process(payload);
+        this.onmessage?.({ data: { id, result } } as MessageEvent);
+      }
       catch (error) { this.onmessage?.({ data: { id, error: String(error) } } as MessageEvent); }
     });
   }
@@ -50,6 +53,82 @@ afterEach(() => {
 });
 
 describe("Vue app consumer", () => {
+  it("loads a distribution only after a stable hover and refreshes it for a new bandwidth", async () => {
+    const { wrapper, pending } = setup();
+    pending[0].resolve(ok("category,time,value\na,t1,1\na,t1,1\na,t1,9\na,t2,3"));
+    await flushPromises();
+    vi.useFakeTimers();
+    const branch = wrapper.get(".branch");
+    const tooltip = wrapper.get("#tooltip");
+    const samples = () => runAnalysis.mock.calls.map(([request]) => request).filter(request => "cell" in request);
+    await branch.trigger("mousemove", { clientX: 100, clientY: 150 });
+    expect(tooltip.text()).toBe("t1 · a");
+    await vi.advanceTimersByTimeAsync(300);
+    await branch.trigger("mousemove", { clientX: 101, clientY: 151 });
+    await vi.advanceTimersByTimeAsync(199);
+    expect(samples()).toHaveLength(0);
+    expect(tooltip.find(".tt-plot").exists()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.dynamicImportSettled();
+    expect(samples()).toHaveLength(1);
+    expect(samples()[0]).not.toHaveProperty("measure");
+    expect(tooltip.findAll(".hist-bar")).toHaveLength(4);
+    expect(tooltip.findAll(".mode-dot")).toHaveLength(2);
+    expect(tooltip.text()).toContain("KDE β 0.30");
+    expect(tooltip.text()).toContain("Median 1");
+    const budgetRows = () => tooltip.findAll(".tt-budget-values tbody tr").map(row =>
+      row.findAll("th, td").map(cell => cell.text()));
+    const budgetWidths = () => tooltip.findAll(".tt-budget-strip rect").map(rect => Number(rect.attributes("width")));
+    expect(tooltip.get(".tt-budget").text()).toContain("Stack height");
+    expect(tooltip.get(".tt-gap-total").text()).toContain("Envelope budget");
+    const rows = budgetRows();
+    expect(rows[0]).toEqual(["A−", "0", "0", "0%"]);
+    expect(rows[1][0]).toMatch(/^Mode 1 · /);
+    expect(rows[1].slice(1)).toEqual(["67%", "1", "18%"]);
+    expect(rows[2][0]).toBe("Gap 1–2");
+    expect(rows[3][0]).toMatch(/^Mode 2 · /);
+    expect(rows[3].slice(1)).toEqual(["33%", "0", "9%"]);
+    expect(budgetWidths()[1] + budgetWidths()[3]).toBeCloseTo(100 * 3 / 11);
+    expect(rows[4].slice(0, 2)).toEqual(["A+", "3"]);
+    const [firstBasin, secondBasin] = tooltip.findAll(".tt-basin").map(cell => cell.text());
+    expect(firstBasin).toMatch(/^\[0, \d+\)$/);
+    expect(secondBasin).toBe(`[${firstBasin.slice(4, -1)}, ∞)`);
+    expect(budgetWidths().reduce((sum, width) => sum + width, 0)).toBeCloseTo(100);
+
+    const bandwidth = wrapper.get<HTMLInputElement>("#ctl-bandwidth-ratio");
+    bandwidth.element.value = "0.5";
+    await bandwidth.trigger("change");
+    await flushPromises();
+    expect(tooltip.find(".tt-plot").exists()).toBe(false);
+    await wrapper.get(".branch").trigger("mousemove", { clientX: 100, clientY: 150 });
+    await vi.advanceTimersByTimeAsync(500);
+    await vi.dynamicImportSettled();
+    expect(tooltip.text()).toContain("KDE β 0.50");
+    const surface = wrapper.get(".braided-stream-surface");
+    await surface.trigger("mouseleave");
+    expect(tooltip.find(".tt-plot").exists()).toBe(false);
+    await wrapper.get(".branch").trigger("mousemove", { clientX: 100, clientY: 150 });
+    await vi.advanceTimersByTimeAsync(499);
+    await surface.trigger("mouseleave");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(samples()).toHaveLength(2);
+
+    await wrapper.get("#ctl-envelope").setValue(false);
+    await flushPromises();
+    await wrapper.get(".branch").trigger("mousemove", { clientX: 100, clientY: 150 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(tooltip.get(".tt-gap-total").text()).toContain("Gap space");
+    const directGap = budgetRows()[2];
+    expect(directGap[1]).toBe(directGap[2]);
+    expect(budgetRows()[4]).toEqual(["A+", "3", "0", "0%"]);
+    await wrapper.get("#ctl-branching").setValue(false);
+    await flushPromises();
+    await wrapper.get('#chart [data-owner-layer="a"]').trigger("mousemove", { clientX: 100, clientY: 150 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(budgetRows().map(row => row[0])).toEqual(["A−", "Band[0, ∞)", "A+"]);
+    expect(budgetWidths()).toEqual([0, 100, 0]);
+  });
+
   it("commits only the latest fetch and renders tooltip labels as text", async () => {
     const { wrapper, pending } = setup();
     expect(pending.map(request => request.path)).toEqual(["dataset/illustration.csv"]);

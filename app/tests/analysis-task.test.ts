@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAnalysisTask, type WorkerAnalysisRequest, type AnalysisResult } from "../src/lib/analysis-task";
+import { createAnalysisProcessor } from "../src/lib/analysis-processor";
 import type { TaskRequest } from "../src/lib/worker-task";
 
 class TestWorker {
@@ -16,6 +17,26 @@ const dataset = { times: ["t"], layers: [{ id: "a", measures: [{ components: [{ 
 afterEach(() => { TestWorker.instances = []; vi.unstubAllGlobals(); });
 
 describe("persistent analysis scheduling", () => {
+  it("uses the matching cached KDE and preserves probability mass for interval and point data", () => {
+    const process = createAnalysisProcessor();
+    const measure = { components: [
+      { kind: "uniform" as const, low: 0, high: 3, mass: 0.75 },
+      { kind: "atom" as const, value: 4, mass: 0.25 },
+    ] };
+    const mixed = { times: ["t"], layers: [{ id: "a", measures: [measure] }] };
+    const { result } = process({ dataset: mixed, version: 1, options: { bandwidthRatio: 0.4, debug: true } });
+    const cell = { layerId: "a", timeIndex: 0, bandwidthRatio: 0.4 };
+    const distribution = process.sample({ cell, version: 1 })!;
+    expect(distribution.bins.map(bin => bin.density)).toEqual([0.25, 0.25, 0.25, 0.25]);
+    expect(distribution.median).toBe(2);
+    expect(distribution.mean).toBe(2.125);
+    expect(distribution.modes.map(([location]) => location)).toEqual(result.braided.layers[0].debug![0].modeLocations);
+    expect(process.sample({ cell: { ...cell, bandwidthRatio: 0.3 }, version: 1 })).toBeNull();
+    expect(process.sample({ cell, version: 2 })).toBeNull();
+    expect(process.sample({ cell, version: 1, measure: dataset.layers[0].measures[0] }))
+      .toMatchObject({ pointMass: 1, median: 1, mean: 1, bins: [], curve: [] });
+  });
+
   it("registers data once, retains the worker and only runs the newest waiting request", async () => {
     vi.stubGlobal("Worker", TestWorker);
     const task = createAnalysisTask();

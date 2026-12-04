@@ -6,7 +6,7 @@ import LayerLegend from "./components/LayerLegend.vue";
 import ChartTooltip from "./components/ChartTooltip.vue";
 import { defineAsyncComponent, ref } from "vue";
 
-const { model, colors, chartOptions, analysisOptions, save, acceptImport, clearImport } = useWorkspace();
+const { model, colors, chartOptions, analysisOptions, save, acceptImport, clearImport, loadDistribution } = useWorkspace();
 const chart = ref<InstanceType<typeof ChartHost>>();
 const importOpen = ref(false);
 const ImportDataDialog = defineAsyncComponent(() => import("./components/ImportDataDialog.vue"));
@@ -18,7 +18,7 @@ const ImportDataDialog = defineAsyncComponent(() => import("./components/ImportD
     <main class="content">
       <ChartHost ref="chart" :model="model" :options="chartOptions" />
       <LayerLegend :model="model" :colors="colors" @save="save" />
-      <ChartTooltip :model="model" />
+      <ChartTooltip :model="model" :load-distribution="loadDistribution" />
       <div id="costs" class="costs" role="status">
         <template v-if="model.error">{{ model.error }}</template>
         <template v-else-if="model.loading">Loading data…</template>

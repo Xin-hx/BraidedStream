@@ -42,7 +42,24 @@ export function preparePipeline(dataset: InputDataset) {
   const quantiles = statistics.map(layer => layer.map(cell => cell?.quantiles ?? getBraidedQuantiles(null)));
   const uncertainty = computeUncertainty(statistics.map(layer => layer.map(cell => cell?.quantiles ?? null)), 1e-9, 0);
   let cached: { bandwidth: number; analysis: ReturnType<typeof computeAnalysisTopology>; pid: ReturnType<typeof computePidFromAnalysis> } | undefined;
-  return { run(options: PipelineOptions = {}): PipelineResult {
+  /** Read one cell from the latest bandwidth analysis without re-running the layout. */
+  function analyzedCell(layerId: string, timeIndex: number, bandwidthRatio: number) {
+    if (cached?.bandwidth !== bandwidthRatio) return null;
+    const index = ids.indexOf(layerId);
+    const measure = valid.layers[index]?.measures[timeIndex];
+    const analysis = cached.analysis[index]?.[timeIndex];
+    if (!measure || !analysis) return null;
+    return {
+      measure: structuredClone(measure),
+      analysis: {
+        ...analysis,
+        summary: structuredClone(analysis.summary),
+        integrationBreakpoints: [...analysis.integrationBreakpoints],
+        basinBoundaries: [...analysis.basinBoundaries],
+      },
+    };
+  }
+  return { analyzedCell, run(options: PipelineOptions = {}): PipelineResult {
     const requestedOrder = options.layoutOrder ? [...options.layoutOrder] : undefined;
     if (requestedOrder && (requestedOrder.length !== ids.length ||
         new Set(requestedOrder).size !== ids.length ||
