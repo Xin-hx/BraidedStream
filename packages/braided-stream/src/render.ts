@@ -15,6 +15,7 @@ import {
   schemeTableau10,
 } from "d3";
 import type { PipelineResult } from "./engine/types.js";
+import { clampTimeRange } from "./utils.js";
 
 export const W = 1180;
 export const H = 620;
@@ -106,8 +107,7 @@ export function colorForLayer(
 }
 
 export function visibleTimeIndices(length: number, start: number, end: number): number[] {
-  const first = Math.max(0, Math.min(Math.floor(start), length - 1));
-  const last = Math.max(first, Math.min(Math.floor(end), length - 1));
+  const [first, last] = clampTimeRange(length, start, end);
   return Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
 }
 
@@ -269,15 +269,14 @@ export function renderTimeFilter(svg: SVGSVGElement, input: TimeFilterInput): ()
   root.selectAll("*").remove();
   if (tLen < 2) return () => undefined;
 
-  const layersById = new Map(input.layers.map((layer) => [layer.id, layer]));
+  const layerIds = new Set(input.layers.map((layer) => layer.id));
+  const rowById = new Map(input.result.layoutOrder.map((id, row) => [id, row]));
   const order = input.layoutOrder ?? input.result.layoutOrder;
-  const orderedLayers = order
-    ? order.map((id) => {
-        const layer = layersById.get(id);
-        if (!layer) throw new Error(`time filter received unknown layer id: ${id}`);
-        return layer;
-      })
-    : input.layers;
+  const rows = order.map((id) => {
+    const row = rowById.get(id);
+    if (row === undefined || !layerIds.has(id)) throw new Error(`time filter received unknown layer id: ${id}`);
+    return { id, row };
+  });
   const overview = input.result.base;
   let minimum = Infinity;
   let maximum = -Infinity;
@@ -301,22 +300,19 @@ export function renderTimeFilter(svg: SVGSVGElement, input: TimeFilterInput): ()
     .attr("rx", 6)
     .attr("fill", "var(--surface-subtle, #f8f9fa)")
     .attr("stroke", "var(--line, #e5e7eb)");
-  for (let i = 0; i < orderedLayers.length; i += 1) {
+  for (const { id, row } of rows) {
     root
       .append("path")
       .attr(
         "d",
         area<number>()
-          .defined((time) => !input.result.braided.layers[i].missing[time])
+          .defined((time) => !input.result.braided.layers[row].missing[time])
           .curve(curveLinear)
           .x((t) => x(t))
-          .y0((t) => y(overview.yBottom[i][t]))
-          .y1((t) => y(overview.yTop[i][t]))(indices) ?? "",
+          .y0((t) => y(overview.yBottom[row][t]))
+          .y1((t) => y(overview.yTop[row][t]))(indices) ?? "",
       )
-      .attr(
-        "fill",
-        color(orderedLayers[i].id),
-      )
+      .attr("fill", color(id))
       .attr("fill-opacity", 0.76);
   }
 
@@ -671,7 +667,7 @@ export function chartCoordinates(input: RenderInput) {
   const firstTime = indices[0];
   const lastTime = indices.at(-1)!;
   const eventDays = input.times.map(diseaseDay);
-  const eventAligned = eventDays.every(Number.isFinite);
+  const eventAligned = eventDays.every((day, index) => Number.isFinite(day) && (index === 0 || day > eventDays[index - 1]));
   const xValues = eventAligned
     ? eventDays
     : Array.from({ length: tLen }, (_, t) => t);

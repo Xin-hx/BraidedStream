@@ -10,3 +10,13 @@ artifacts/
 # Private
 **/TCMRecord.csv
 examples/data/private/
+
+# Local documentation
+/docs/
+/parameter-reporting.md
+/app/tests/fixtures/README.md
+/examples/data/README.md
+/packages/braided-stream/README.md
+
+# Local package tests
+/packages/braided-stream/tests/

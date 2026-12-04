@@ -93,7 +93,7 @@ export function preparePipeline(dataset: InputDataset) {
     options.onPhase?.("analysis");
     const pid = options.computeTpid === false
       ? { depth: {}, inclusionIn: {}, inclusionOut: {}, ranking: [], order: [...ids], referenceTimeIndices: [], defined: false }
-      : (bandwidthCache.pid ??= computePidFromAnalysis(ids, analysis));
+      : structuredClone(bandwidthCache.pid ??= computePidFromAnalysis(ids, analysis));
     options.onPhase?.("tpid");
     const order = requestedOrder ?? pid.order;
     const orderedIndices = order.map((id) => ids.indexOf(id));
@@ -124,7 +124,7 @@ export function preparePipeline(dataset: InputDataset) {
       validation: { ok: true, issues: [] },
       pid,
       layoutOrder: order,
-      uncertainty,
+      uncertainty: structuredClone(uncertainty),
       base,
       braided,
       options: braidedOptions,

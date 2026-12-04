@@ -4,8 +4,7 @@
   "type": "module",
   "description": "Framework-independent D3 braided streamgraphs and distribution analysis",
   "files": [
-    "dist",
-    "README.md"
+    "dist"
   ],
   "sideEffects": [
     "**/*.css"

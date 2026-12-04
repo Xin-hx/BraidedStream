@@ -1,4 +1,5 @@
 /** Derived summaries used only by the two non-braided comparison encodings. */
+import { clamp } from "../utils.js";
 import type { BraidedQuantiles, UncertaintyResult } from "./types.js";
 
 export function computeUncertainty(
@@ -7,7 +8,7 @@ export function computeUncertainty(
   threshold = 0.9,
 ): UncertaintyResult {
   const value = quantiles.map((layer) => layer.map((cell) => cell
-    ? Math.max(0, Math.min(1, (cell.qHigh - cell.qLow) / (cell.qHigh + epsilon)))
+    ? clamp((cell.qHigh - cell.qLow) / (cell.qHigh + epsilon), 0, 1)
     : 0));
 
   const rank = percentileRanks(value);

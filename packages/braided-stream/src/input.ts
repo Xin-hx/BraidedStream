@@ -1,3 +1,5 @@
+import { compensatedSum } from "./utils.js";
+
 export type MeasureComponent =
   | { readonly kind: "atom"; readonly value: number; readonly mass: number }
   | {
@@ -86,19 +88,6 @@ function normalizeMeasure(measure: ProbabilityMeasure, layerId: string, timeInde
     throw new Error(`layer ${layerId} time ${timeIndex}: total mass must equal 1`);
   }
   return { components: canonicalize(components, total) };
-}
-
-function compensatedSum(values: readonly number[]): number {
-  let sum = 0;
-  let correction = 0;
-  for (const value of values) {
-    const next = sum + value;
-    correction += Math.abs(sum) >= Math.abs(value)
-      ? sum - next + value
-      : value - next + sum;
-    sum = next;
-  }
-  return sum + correction;
 }
 
 function canonicalize(components: MeasureComponent[], total: number): MeasureComponent[] {

@@ -1,5 +1,6 @@
 import { bisectCenter, dispatch, pointer, select } from "d3";
 import { preparePipeline, type InputDataset, type PipelineOptions, type PipelineResult } from "./core.js";
+import { clampTimeRange } from "./utils.js";
 import {
   chartCoordinates, dimensions, renderChart, renderTimeFilter,
   type RenderInput, type TimeFilterInput,
@@ -47,8 +48,7 @@ export function timeRange(length: number, start = 0, end = length - 1): [number,
   if (length < 1 || !Number.isFinite(start) || !Number.isFinite(end)) {
     throw new Error("time range requires non-empty data and finite bounds");
   }
-  const first = Math.max(0, Math.min(length - 1, Math.floor(start)));
-  return [first, Math.max(first, Math.min(length - 1, Math.floor(end)))];
+  return clampTimeRange(length, start, end);
 }
 
 function prepare(datum: ChartDatum, options: PipelineOptions, previous?: ReturnType<typeof preparePipeline>) {

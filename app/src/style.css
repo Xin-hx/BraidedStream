@@ -97,6 +97,19 @@ body {
   overflow-y: auto;
   flex: 1;
 }
+.panel-github {
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-top: auto;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.panel-github:hover, .panel-github:focus-visible { background: var(--surface-subtle); color: var(--ink); }
+.panel-github:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .p-title {
   font-size: var(--font-small);
   font-weight: var(--font-weight-emphasis);

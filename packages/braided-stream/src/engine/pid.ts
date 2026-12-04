@@ -1,4 +1,5 @@
 /** Temporal PID ordering over the analysis distributions shared with braiding. */
+import { clamp } from "../utils.js";
 import {
   analysisOverlap,
   type AnalysisTopology,
@@ -61,9 +62,9 @@ export function computePidFromAnalysis(
   const entries = layerIds.map((id, index) => ({
     id,
     inclusionIn: masses[index] > 0
-      ? clamp01(inwardOverlap[index] / (count * masses[index]))
+      ? clamp(inwardOverlap[index] / (count * masses[index]), 0, 1)
       : 0,
-    inclusionOut: clamp01(outwardInclusion[index] / count),
+    inclusionOut: clamp(outwardInclusion[index] / count, 0, 1),
     depth: 0,
   })).map((entry) => ({
     ...entry,
@@ -95,8 +96,4 @@ function centerOutOrder(rankedIds: string[]): string[] {
     order[position] = rankedIds[rank];
   }
   return order;
-}
-
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
 }

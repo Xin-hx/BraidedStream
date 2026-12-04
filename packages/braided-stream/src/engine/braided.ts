@@ -1,5 +1,6 @@
 /** Probability-measure analysis and layer geometry. */
 import type { InputLayer, MeasureComponent, ProbabilityMeasure } from "../input.js";
+import { clamp } from "../utils.js";
 import { measureDeviations, measureMoments, measureQuantiles } from "./measure.js";
 import type {
   BaseLayout,
@@ -644,10 +645,6 @@ function indexOfMinimum(values: number[], start: number, end: number): number {
   let last = best;
   while (last + 1 <= end && values[last + 1] === values[best]) last += 1;
   return Math.floor((best + last) / 2);
-}
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.max(low, Math.min(high, value));
 }
 
 function zeroQuantiles(): BraidedQuantiles {

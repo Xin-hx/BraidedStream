@@ -2,76 +2,133 @@
 
 [简体中文](README_zh.md)
 
-Distribution-valued streamgraphs, with a standalone TypeScript + D3 package and a Vue 3 application. The analysis pipeline and visualization do not depend on Vue.
+- `packages/braided-stream` is a standalone TypeScript and D3 package for distribution analysis, streamgraph layout, and SVG rendering.
+- `app` is a Vue 3 web application built on the package for importing data and exploring streamgraphs.
 
-## Run
+## Quick start with the D3 package
 
-Use Node 26+ (or a Node version supported by the installed jsdom), with npm:
-
-```sh
-npm install
-npm run dev
-```
-
-Open the Vite URL. The app includes illustration ensembles and COVID model members. TCM prescriptions are available only in local development when private records are present. Controls cover visualization method, baseline, KDE bandwidth, contours, time filtering and SVG download. The legend supports sorting, layer focus and browser-local color settings.
+Pack the library from this repository using Node.js 24.22.1 and npm.
 
 ```sh
-npm test
-npm run test:package
-npm run build
-npm run preview
+npm ci
+npm pack --workspace braided-stream
 ```
 
-Production builds include only the public Illustration and COVID datasets. TCM records are local only and are excluded even when present on disk. `npm run build` builds the package, checks TypeScript/Vue types and builds the frontend. `test:package` packs and installs the package in a temporary project, then checks runtime behavior and strict NodeNext types.
+In a separate TypeScript project with a bundler such as Vite, install the generated tarball and D3. Replace the path with the location of your tarball.
 
-Use **Import your data** to import CSV, XLSX or JSON entirely in the browser: choose a file, preview/map columns, review validation and visualize. Parsing/analysis run in cancellable workers with progress indicators; custom datasets stay in memory for the current tab. See the [import guide](docs/data-import.md) for layouts, JSON schema and limits.
+```sh
+npm install /path/to/braided-stream-0.1.0.tgz d3@^7.9.0
+npm install -D @types/d3
+```
 
-## Reusable package
+Add the SVG and script to your HTML page.
+
+```html
+<svg id="chart" role="img" aria-label="Braided streamgraph"></svg>
+<script type="module" src="/src/main.ts"></script>
+```
+
+Add the following to `src/main.ts`. Each category has a probability distribution at each time point. The chart runs the analysis when it receives the dataset directly.
 
 ```ts
 import { select } from 'd3';
 import { braidedStream } from 'braided-stream';
+import type { InputDataset } from 'braided-stream/core';
 import 'braided-stream/style.css';
 
-const chart = braidedStream().renderOptions({ width: 1180, height: 620 });
+const dataset: InputDataset = {
+  times: ['Day 1', 'Day 2'],
+  layers: [
+    { id: 'A', measures: [2, 4].map(atoms) },
+    { id: 'B', measures: [3, 2].map(atoms) },
+  ],
+};
+
+function atoms(value: number) {
+  return {
+    components: [
+      { kind: 'atom' as const, value, mass: 0.5 },
+      { kind: 'atom' as const, value: value + 1, mass: 0.5 },
+    ],
+  };
+}
+
+const svg = document.querySelector<SVGSVGElement>('#chart')!;
+const chart = braidedStream();
 select(svg).datum(dataset).call(chart);
 ```
 
-For independent analysis, use `runPipeline` from `braided-stream/core`, or `preparePipeline(dataset).run(options)` to reuse analysis across baseline and ordering changes. Bind `{ dataset, result }` to reuse computed geometry. Hover and brush events connect the chart to your own UI. No framework adapter is required. See [performance notes](docs/performance.md) for the computation stages and measurements.
+### Configure the chart
 
-Use `.braidOptions({ envelope: false, branching: false })` for a plain stacked streamgraph, or enable either geometric feature independently. Use `.renderOptions(...)` for size, colors, and marks. Branch strokes and time cells apply when branching is enabled.
+To customize the chart, replace `const chart = braidedStream()` in the quick-start example with the following.
+
+```ts
+const chart = braidedStream()
+  .braidOptions({ envelope: true, branching: false, bandwidthRatio: 0.4 })
+  .renderOptions({ width: 1000, height: 500, palette: 'tableau10' });
+```
+
+**Analysis and layout options** passed to `braidOptions()`. The exported `BraidedStreamOptions` type describes the four resolved settings in `result.options`. The caller-facing `BraidOptions` makes them optional and adds the remaining options below.
+
+| Option | Behavior |
+| --- | --- |
+| `bandwidthRatio` | Positive, finite KDE bandwidth multiplier for the raw standard deviation. Defaults to `0.3`. |
+| `envelope` | Enables envelope deformation. Defaults to `true`. |
+| `branching` | Splits each band into distribution modes. Defaults to `true`. |
+| `debug` | Includes per-time-point diagnostic values in the result. Defaults to `false`. |
+| `baselineMode` | Selects `wiggle` (default) or `sine`. |
+| `layoutOrder` | Bottom-to-top category IDs, each listed once. Defaults to TPID order, or input order when TPID is disabled. |
+| `computeTpid` | Defaults to `true`. Set it to `false` to skip TPID. |
+| `onPhase` | Optional callback receiving `analysis` and `tpid` at the end of those phases. |
+
+**Rendering options** passed to `renderOptions()`.
+
+- `width`, `height`, and `margin` define the SVG layout.
+- `start` and `end` select an inclusive range of zero-based time indices. `formatTimeTick` formats time labels.
+- `layers` provides category metadata as `{ id, color? }[]`. `palette` accepts `reference`, `tableau10`, `set2`, or `paired`. `colorOverrides` maps category IDs to custom colors, and `highlightLayer` highlights one category.
+- `smoothContours`, `showYAxis`, `showEnvelopeStroke`, and `showRepresentativeStroke` control the contours, axis, and outlines. `showTimeCell` and `showBranchStroke` apply with branching enabled.
+
+The optional `streamTimeFilter().options(...)` configures the time overview. It accepts `width`, `margin`, `start`, `end`, `formatTimeTick`, `layers`, `palette`, and `colorOverrides`. Its `layoutOrder` can reorder or select a subset of the computed layers.
+
+### Run the analysis pipeline
+
+Use `runPipeline(dataset, options)` for a one-off layout. It accepts the same options as `braidOptions()`. To draw a precomputed result, bind `{ dataset, result }` to a chart configured only with rendering options.
+
+```ts
+import { runPipeline } from 'braided-stream/core';
+
+const result = runPipeline(dataset, { baselineMode: 'sine' });
+chart.destroy(select(svg));
+select(svg).datum({ dataset, result }).call(braidedStream());
+```
+
+For repeated layouts, use `preparePipeline(dataset).run(options)` to reuse analysis at the same bandwidth.
+
+### Visual encoding
+
+The horizontal axis shows time and color identifies the category. Band thickness encodes the distribution's median. The envelope reflects deviations below and above that median. Branches represent distribution modes, with thickness allocated according to their probability mass.
+
+## Use and deploy the web app
+
+Explore the Illustration and COVID examples or import CSV, XLSX, or JSON in the browser. Use the time overview to select a window, hover to inspect distributions, and use the legend to sort, recolor, focus, or remove categories from the current view. The app can export the chart as SVG.
+
+From the repository root, start the development server and open the URL it prints.
+
+```sh
+npm ci
+npm run dev
+```
+
+Build and preview the production app.
+
+```sh
+npm run build
+npm run preview
+```
+
+Deploy the contents of `app/dist` to a static host. For a project subpath such as GitHub Pages, build with a relative base before deploying the same folder.
 
 ```sh
 npm run build:package
-npm pack --workspace braided-stream
+npm run build --workspace @braided-stream/app -- --base=./
 ```
-
-See [package documentation](packages/braided-stream/README.md) for input examples, options, events, lifecycle, CSS and Vue integration. No npm publication is performed by these commands.
-
-## Organization
-
-- `packages/braided-stream/`: analysis, input validation, D3 rendering, basic interaction and chart styles.
-- `app/`: Vue single-file components, data loading, tooltips, legend persistence and SVG download.
-- `examples/converters/`: converters and metadata for the three example datasets.
-- `examples/data/`: example source data.
-- `scripts/performance/`: case study performance benchmark.
-- `docs/`: documentation assets and reports.
-- `artifacts/`: ignored generated output and local backups.
-- Tests live beside the app/package; `tests/integration/` contains cross-module regression, data-boundary and packed-install checks.
-
-## Performance benchmark
-
-Run from the repository root with the authorized TCM data in place:
-
-```sh
-npx playwright-core install chromium
-npm run benchmark:performance
-```
-
-See the [performance report](docs/performance.md) for measurement conditions and results.
-
-## Local-only TCM data
-
-Place authorized clinical records at `examples/data/private/TCMRecord.csv`. The file and directory are Git-ignored. Never copy them into public assets or force-add them. The development server binds to loopback and exposes records only to local clients; direct filesystem access is blocked. Production builds hide the TCM selector and never copy the file.
-
-Without private records, public builds/tests work and real TCM checks skip automatically. Synthetic TCM tests still run. See [data handling](examples/data/README.md).

@@ -1,4 +1,5 @@
 import type { ProbabilityMeasure } from "../input.js";
+import { clamp, compensatedAccumulator, compensatedSum } from "../utils.js";
 
 export interface MeasureMoments {
   readonly mean: number;
@@ -16,12 +17,13 @@ export function measureCdf(measure: ProbabilityMeasure, value: number): number {
   if (value === Number.NEGATIVE_INFINITY) return 0;
   if (value === Number.POSITIVE_INFINITY) return 1;
   if (!Number.isFinite(value)) throw new Error("CDF value must be finite or infinite");
-  return clamp01(compensatedSum(measure.components.map((component) => {
+  const cumulativeMass = compensatedSum(measure.components.map((component) => {
     if (component.kind === "atom") return component.value <= value ? component.mass : 0;
     if (value <= component.low) return 0;
     if (value >= component.high) return component.mass;
     return component.mass * (value - component.low) / (component.high - component.low);
-  })));
+  }));
+  return clamp(cumulativeMass, 0, 1);
 }
 
 /** Generalized lower inverse inf{x:F(x)>=p}, including jumps and flat CDF intervals. */
@@ -62,8 +64,8 @@ export function measureQuantiles(measure: ProbabilityMeasure, probabilities: rea
   }
   const queries = probabilities.map((p, index) => ({ p, index })).sort((a, b) => a.p - b.p);
   const values = new Array<number>(probabilities.length).fill(events.at(-1)?.x ?? Number.NaN);
-  const mass = accumulator();
-  let slope = accumulator();
+  const mass = compensatedAccumulator();
+  let slope = compensatedAccumulator();
   let active = 0;
   let previous = events[0]?.x ?? 0;
   let query = 0;
@@ -80,26 +82,13 @@ export function measureQuantiles(measure: ProbabilityMeasure, probabilities: rea
       const event = events[index++];
       mass.add(event.mass); slope.add(event.slope); active += event.count;
     } while (index < events.length && events[index].x === x);
-    if (!active) slope = accumulator();
+    if (!active) slope = compensatedAccumulator();
     while (query < queries.length && queries[query].p <= mass.value()) {
       values[queries[query++].index] = x;
     }
     previous = x;
   }
   return values;
-}
-
-function accumulator() {
-  let sum = 0;
-  let correction = 0;
-  return {
-    add(value: number) {
-      const next = sum + value;
-      correction += Math.abs(sum) >= Math.abs(value) ? sum - next + value : value - next + sum;
-      sum = next;
-    },
-    value: () => sum + correction,
-  };
 }
 
 export function measureMoments(measure: ProbabilityMeasure): MeasureMoments {
@@ -144,21 +133,4 @@ export function measureDeviations(measure: ProbabilityMeasure, representative: n
     }
   }
   return { deviationLow, deviationHigh, dispersion: deviationLow + deviationHigh };
-}
-
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
-}
-
-function compensatedSum(values: readonly number[]): number {
-  let sum = 0;
-  let correction = 0;
-  for (const value of values) {
-    const next = sum + value;
-    correction += Math.abs(sum) >= Math.abs(value)
-      ? sum - next + value
-      : value - next + sum;
-    sum = next;
-  }
-  return sum + correction;
 }
