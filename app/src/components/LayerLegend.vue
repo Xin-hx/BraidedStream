@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
-import { ChevronDown, GripHorizontal, Layers3, Maximize2, Minimize2, RotateCcw, X } from "@lucide/vue";
+import { ChevronDown, GripHorizontal, Layers3, Maximize2, Minimize2, RotateCcw, Trash2, X } from "@lucide/vue";
 import { colorForLayer } from "braided-stream";
 import type { WorkspaceState } from "../composables/useWorkspace";
 
 const props = defineProps<{ model: WorkspaceState; colors: Record<string, string> }>();
-const emit = defineEmits<{ save: [] }>();
+const emit = defineEmits<{ save: []; remove: [id: string] }>();
 const legend = ref<HTMLElement>();
 const position = ref<{ x: number; y: number }>();
 let drag: { pointerId: number; offsetX: number; offsetY: number; listeners: AbortController } | undefined;
@@ -16,8 +16,10 @@ const positionStyle = computed(() => {
 });
 const palettes = { reference: "Reference", tableau10: "Tableau 10", set2: "Set 2", paired: "Paired" };
 const ids = computed(() => {
-  const { result, sort } = props.model;
-  return !result ? [] : sort === "tpid" ? result.pid.ranking : result.layoutOrder;
+  const { data, result, sort } = props.model;
+  if (result) return sort === "tpid" ? result.pid.ranking : result.layoutOrder;
+  const ids = data?.dataset.layers.map(layer => layer.id) ?? [];
+  return sort === "category" ? ids.sort((a, b) => a.localeCompare(b)) : ids;
 });
 function color(id: string) { return colorForLayer(props.model.data?.layers ?? [], id, props.colors, props.model.appearance.palette); }
 function reset(id: string) { delete props.model.appearance.colors[`${props.model.datasetId}:${id}`]; emit("save"); }
@@ -118,7 +120,10 @@ function moveWithKey(event: KeyboardEvent) {
             <template v-else>TPID undefined</template>
           </span>
         </button>
-        <button v-if="!model.legendMinimized && Object.hasOwn(colors, id)" class="legend-icon-button legend-reset" type="button" :aria-label="`Reset ${id} to the selected palette`" :title="`Reset ${id} color`" @click="reset(id)"><RotateCcw :size="14" aria-hidden="true" /></button>
+        <div v-if="!model.legendMinimized" class="legend-actions">
+          <button v-if="Object.hasOwn(colors, id)" class="legend-icon-button legend-reset" type="button" :aria-label="`Reset ${id} to the selected palette`" :title="`Reset ${id} color`" @click="reset(id)"><RotateCcw :size="14" aria-hidden="true" /></button>
+          <button v-if="model.selectedLayer === id" class="legend-icon-button legend-remove" type="button" :aria-label="`Remove layer ${id}`" :title="`Remove layer ${id}`" @click="emit('remove', id)"><Trash2 :size="16" aria-hidden="true" /></button>
+        </div>
       </div>
       <p v-if="!ids.length" class="legend-empty">{{ model.loading ? 'Loading layers…' : 'No layers to display' }}</p>
     </div>
@@ -224,6 +229,7 @@ function moveWithKey(event: KeyboardEvent) {
 .legend-meta { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; color: var(--muted); font-size: var(--font-small); font-variant-numeric: tabular-nums; }
 .legend-depth { color: var(--muted); }
 .legend-reset { width: 24px; height: 24px; }
+.legend-remove:hover { background: var(--danger-soft); color: var(--danger); }
 .legend-footer { flex: 0 0 auto; padding: 10px 16px; border-top: 1px solid var(--surface-subtle); color: var(--muted); font-size: var(--font-small); overflow-wrap: anywhere; }
 .legend-status { color: var(--muted); }
 .legend-empty { margin: 6px 8px; color: var(--muted); }

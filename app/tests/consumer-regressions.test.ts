@@ -240,6 +240,37 @@ describe("Vue app consumer", () => {
     expect(wrapper.get("#legend").isVisible()).toBe(true);
   });
 
+  it("removes a selected layer from the expanded legend, chart, and overview", async () => {
+    const { wrapper, pending } = setup();
+    pending[0].resolve(ok("category,time,value\na,t1,1\na,t2,2\nb,t1,2\nb,t2,3"));
+    await flushPromises();
+    const removeA = '[aria-label="Remove layer a"]';
+    const overviewPaths = () => wrapper.findAll(".braided-stream-overview > path");
+    const remainingColor = wrapper.get('#chart [data-id="b"]').attributes("fill");
+    expect(wrapper.find(removeA).exists()).toBe(false);
+    await wrapper.get('[aria-label="Focus layer a"]').trigger("click");
+    await wrapper.get('[aria-label="Minimize legend"]').trigger("click");
+    expect(wrapper.find(removeA).exists()).toBe(false);
+    await wrapper.get('[aria-label="Restore legend"]').trigger("click");
+    await wrapper.get("#ctl-legend-sort").setValue("category");
+    await flushPromises();
+    await wrapper.get(removeA).trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".legend-count").text()).toBe("1");
+    expect(wrapper.find('[aria-label="Focus layer a"]').exists()).toBe(false);
+    expect(wrapper.get('[aria-label="Focus layer b"]').attributes("aria-pressed")).toBe("false");
+    expect(wrapper.find('#chart [data-id="a"]').exists()).toBe(false);
+    expect(wrapper.get('#chart [data-id="b"]').attributes("fill")).toBe(remainingColor);
+    expect(overviewPaths().map(path => path.attributes("fill"))).toEqual([remainingColor]);
+
+    await wrapper.get('[aria-label="Focus layer b"]').trigger("click");
+    await wrapper.get('[aria-label="Remove layer b"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".legend-count").text()).toBe("0");
+    expect(wrapper.get(".legend-empty").text()).toBe("No layers to display");
+    expect(wrapper.find(".braided-stream-surface, .braided-stream-overview").exists()).toBe(false);
+  });
+
   it("switches envelope and branching through analysis options", async () => {
     const { wrapper, pending } = setup();
     pending[0].resolve(ok("category,time,value\na,t1,1\na,t2,2\nb,t1,2\nb,t2,3"));

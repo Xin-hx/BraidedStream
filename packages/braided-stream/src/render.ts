@@ -290,7 +290,7 @@ export function renderTimeFilter(svg: SVGSVGElement, input: TimeFilterInput): ()
     .domain([minimum - pad, maximum + pad])
     .range([58, 12]);
   const indices = Array.from({ length: tLen }, (_, t) => t);
-  const color = layerColorScale({ ...input, layers: orderedLayers });
+  const color = layerColorScale(input);
 
   root
     .append("rect")

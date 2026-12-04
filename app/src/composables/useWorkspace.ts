@@ -96,12 +96,15 @@ export function useWorkspace() {
   watch(() => [model.data, model.baseline, model.bandwidthRatio, model.sort, model.envelope, model.branching], async () => {
     const current = ++computeVersion;
     const source = model.data;
-    if (!source) { model.computing = false; return; }
+    if (!source?.dataset.layers.some(layer => layer.measures.some(measure => measure !== null))) {
+      model.computing = false;
+      return;
+    }
     model.hover = null;
     model.computing = true;
     try {
       const options = { ...analysisOptions.value, layoutOrder: model.sort === "category"
-        ? source.layers.map(layer => layer.id).sort((a, b) => a.localeCompare(b)) : undefined };
+        ? source.dataset.layers.map(layer => layer.id).sort((a, b) => a.localeCompare(b)) : undefined };
       let analysis: AnalysisResult;
       if (primed?.data === source && primed.key === analysisKey()) analysis = primed.analysis;
       else analysis = await analysisTask.run({ dataset: source.dataset, options });
@@ -134,6 +137,18 @@ export function useWorkspace() {
     const colors = Object.fromEntries(Object.entries(model.appearance.colors).filter(([key]) => !key.startsWith("custom:")));
     model.status = saveAppearance({ palette: model.appearance.palette, colors });
   }
+  function removeLayer(id: string) {
+    const { data, selectedLayer } = model;
+    if (!data || selectedLayer !== id) return;
+    model.selectedLayer = null;
+    model.hover = null;
+    model.result = null;
+    model.error = "";
+    model.data = {
+      ...data,
+      dataset: { ...data.dataset, layers: data.dataset.layers.filter(layer => layer.id !== id) },
+    };
+  }
   function acceptImport(acceptance: ImportAcceptance) {
     const loaded: LoadedData = { dataset: acceptance.data.dataset, layers: acceptance.data.dataset.layers.map(layer => ({ id: layer.id })) };
     primed = { data: loaded, analysis: acceptance.analysis, key: analysisKey() };
@@ -153,7 +168,7 @@ export function useWorkspace() {
     return analysisTask.sample(data.dataset, { layerId, timeIndex, bandwidthRatio }, signal);
   }
   onBeforeUnmount(() => { version++; computeVersion++; controller?.abort(); analysisTask.cancel(); });
-  return { model, colors, chartOptions, analysisOptions, save, acceptImport, clearImport, loadDistribution };
+  return { model, colors, chartOptions, analysisOptions, save, removeLayer, acceptImport, clearImport, loadDistribution };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>["model"];
 export type LoadDistribution = ReturnType<typeof useWorkspace>["loadDistribution"];
