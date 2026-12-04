@@ -1,4 +1,55 @@
-# Package performance changes
+# Performance
+
+## Case study benchmark for Section 4.3
+
+The benchmark runs the complete normalized inputs of both paper examples through the published package entry points. The COVID-19 case uses the four state series and all 79 weekly target dates. The TCM case uses all 63 ordinal visits. These are the full computation and SVG display ranges, including the times outside the published figure crops.
+
+| Case | Categories | Time points | Populated cells | Unique members | Members per cell | Member observations | Measure components |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| COVID-19 | 4 | 79 | 316 | 27 models | 4–10 | 2,718 | 20,841 |
+| TCM | 24 | 63 | 1,512 | 33 patients | 1–33 | 13,584 | 3,393 |
+
+A cell is one category at one time point. All cells are populated in both cases. Unique members count distinct forecast model names or patient IDs over a full case. Member observations sum the number of participating members across cells. Each COVID forecast member supplies multiple quantiles that the converter reconstructs as probability measure components. Equal TCM dose values within a cell are merged into a single point mass, including zero doses.
+
+### Measurement protocol
+
+- Windows 11 build 26300, Intel Core i7-11800H at 2.30 GHz, 32 GiB RAM, headless Chromium 153.0.8010.12, and Node.js 24.22.1 as the harness. The measured package code and SVG renderer both run in Chromium.
+- Both modes use the wiggle baseline, bandwidth ratio 0.30, envelope and branching enabled, and debug output disabled. The renderer uses smooth contours, envelope and representative strokes, and a 1,180 × 620 CSS pixel viewport at device scale factor 1.
+- Input order uses the converted dataset's layer sequence and sets `computeTpid: false`, which skips depth computation. TPID order computes depths and uses the package's center-out order. Each trial creates a fresh one-shot pipeline and a fresh attached SVG. Within each case the two modes run in alternating order, with two warm-ups and nine measured runs per mode.
+- **Computation** starts with the normalized input and includes input validation and preparation, KDE and branch analysis, optional TPID, and layout geometry. **SVG construction** covers the synchronous renderer, including interpolation, path construction, and DOM insertion. **Browser rendering** starts once computation returns and ends on the second animation-frame callback after SVG insertion, allowing an intervening frame. Every timed SVG is checked for finite path coordinates, expected layer count, and visible size.
+- **Time to chart** combines computation and browser rendering from the same trial. The reported medians are calculated per metric, so the sum of component medians may differ from the median total. The scope is one full-range chart from normalized data. It excludes source I/O and conversion, page startup, worker messaging, and the auxiliary density and survival plots. The frame endpoint measures the delay through a browser rendering opportunity, including frame scheduling.
+
+### Results
+
+All timings are in milliseconds, shown as median [first quartile, third quartile].
+
+| Case | Order | Computation | Browser rendering | Time to chart |
+| --- | --- | ---: | ---: | ---: |
+| COVID-19 | Input | 817.4 [806.9, 819.0] | 48.3 [43.4, 52.6] | 865.7 [850.3, 870.9] |
+| COVID-19 | TPID | 1,678.8 [1,673.5, 1,692.7] | 45.6 [41.2, 48.9] | 1,720.7 [1,715.5, 1,738.8] |
+| TCM | Input | 38.1 [34.8, 43.0] | 93.1 [83.4, 99.6] | 133.6 [117.5, 134.2] |
+| TCM | TPID | 376.2 [356.5, 381.5] | 90.0 [87.4, 103.8] | 467.2 [466.3, 482.5] |
+
+| Case | Order | Validation, preparation, KDE and branches | TPID | Layout geometry and diagnostics | SVG construction |
+| --- | --- | ---: | ---: | ---: | ---: |
+| COVID-19 | Input | 816.7 [806.4, 818.7] | Skipped | 0.5 [0.4, 0.7] | 33.9 [32.8, 36.5] |
+| COVID-19 | TPID | 830.5 [823.9, 832.7] | 852.0 [844.6, 854.5] | 0.5 [0.4, 0.7] | 34.4 [31.3, 37.3] |
+| TCM | Input | 36.9 [33.5, 39.2] | Skipped | 1.9 [1.3, 2.6] | 85.6 [77.0, 88.7] |
+| TCM | TPID | 36.1 [35.8, 38.4] | 336.3 [321.1, 343.2] | 2.2 [1.5, 2.2] | 79.6 [75.3, 87.1] |
+
+TPID compares every category pair at each shared time point, including self-pairs. The cost of each comparison also depends on the distributions and their numerical integration. Despite having fewer cells, COVID-19 has more input measure components and takes longer in both computation modes. TCM takes longer to display the full SVG in both modes. These are timings for two case workloads on one system.
+
+### Reproduction
+
+```sh
+npm ci
+npx playwright-core install chromium
+npm run benchmark:performance
+```
+
+Place the authorized clinical source at `examples/data/private/TCMRecord.csv` or set `TCM_BENCHMARK_FILE` to its local path. Set `BENCHMARK_CHROMIUM` to the executable path to use an installed Chromium build. The script runs Chromium offline and writes aggregate workload statistics, timings, and environment metadata to `artifacts/performance/results.json`, with individual trials in `artifacts/performance/trials.csv`.
+
+## Historical package performance changes
 
 The density-gradient feature has been removed from the app, pipeline output and SVG renderer. Layer colors remain configurable with `palette`, `colorOverrides` and `layers[].color`.
 

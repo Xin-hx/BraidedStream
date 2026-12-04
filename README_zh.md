@@ -83,28 +83,26 @@ npm install /path/to/braided-stream-0.1.0.tgz d3@^7.9.0
 - `app/`：Vue 组件、数据加载、tooltip、图例与配色持久化、文件下载。
 - `examples/converters/`：案例转换器和业务元信息。
 - `examples/data/`：示例源数据。
-- `scripts/figures/`：使用独立包的论文图表生成脚本。
+- `scripts/performance/`：案例性能测量脚本。
 - `docs/`：文档图片与报告。
 - `artifacts/`：不提交的生成产物和本地备份。
 - 测试跟随 app/package 放置；`tests/integration/` 存放跨模块回归、数据边界和独立安装验证。
 
 Vue 只管理 SVG 宿主，D3 管理其内部图表节点；大型计算结果使用浅响应式引用。需要其他框架时，直接复用同一个 package 即可。
 
-## 论文图表
+## 性能测量
 
-在仓库根目录执行：
+放置有权使用的 TCM 数据后，在仓库根目录运行以下命令。
 
 ```sh
-npm run build:package
-npm run figures:covid
-npm run figures:tcm
-npm run typecheck
+npx playwright-core install chromium
+npm run benchmark:performance
 ```
 
-生成文件写入 `artifacts/figures/`。脚本使用包的底层绘制入口，不引用 demo UI。TCM 与 COVID 案例描述观测或模型分布，不构成因果效果的证据。
+测量条件和结果见[性能报告](docs/performance.md)。
 
 ## TCM 数据仅限本地
 
 将有权使用的真实记录放在 `examples/data/private/TCMRecord.csv`。整个私有目录及所有 `TCMRecord.csv` 文件名均被 Git 忽略。不要复制到公开静态资源中，也不要使用强制添加绕过忽略规则。
 
-开发服务器绑定本机地址，仅对本机请求提供数据，并阻止直接通过文件系统 URL 读取。生产构建始终隐藏 TCM 选项，且不复制真实数据。没有私有文件的环境仍能构建和测试，真实 TCM 检查自动跳过，人工构造的转换器测试照常运行。TCM 导出图及样本 CSV 只写入忽略的 `artifacts/figures/`。详见[数据说明](examples/data/README.md)。
+开发服务器绑定本机地址，仅对本机请求提供数据，并阻止直接通过文件系统 URL 读取。生产构建始终隐藏 TCM 选项，且不复制真实数据。没有私有文件的环境仍能构建和测试，真实 TCM 检查自动跳过，人工构造的转换器测试照常运行。详见[数据说明](examples/data/README.md)。

@@ -1,4 +1,4 @@
-> Historical report: paths and command output below describe the repository before the app/examples/scripts directory migration. Current locations are documented in the root README.
+> Historical report: paths and command output below describe the repository before the app and examples directory migration. Current locations are documented in the root README.
 
 # Unified probability-measure refactor: corrected verification report
 
@@ -51,24 +51,19 @@ Regenerated figure evidence reports TCM visit 5/20 total branch counts `60/52` (
 
 ## Delivery and verification
 
-`.gitignore` no longer hides `tests/`. It exposes permanent `output/*.ts`, `output/*.d.ts`, `output/tsconfig.json`, `output/covid-selection.json`, and this report, while generated SVG/PNG/CSV/story artifacts remain ignored. No temporary probe scripts remain.
-
 - `npm test` — 7 files, **41 tests passed**.
 - `npm run build` — TypeScript passed; Vite built 583 modules.
-- `node_modules/.bin/tsc.cmd --project output/tsconfig.json --noEmit` — passed.
-- `node_modules/.bin/vite-node.cmd output/generate-tcm.ts` — regenerated the TCM stream, four KDE panels, CCDF, visit samples, and story.
-- `node_modules/.bin/vite-node.cmd output/generate-covid.ts` — regenerated the COVID main/detail figures, metrics, story, and selection.
 
 Official COVID ensemble quantiles remain independent display/reference metadata and are not used as the reconstructed mixture summary.
 
 ## Parent-agent independent execution
 
-After all implementation writers stopped, the coordinating agent independently ran `npm test` (7 files, 41 passing tests), `npm run build`, `./node_modules/.bin/tsc --project output/tsconfig.json --noEmit`, both real `vite-node` generators, and `git diff --check`; the combined command exited 0. The four original mathematical minimal repros were also independently rerun and now return the expected variance, lower median, preserved low-density CDF and two distant-support modes.
+After all implementation writers stopped, the coordinating agent independently ran `npm test` (7 files, 41 passing tests), `npm run build`, and `git diff --check`; the combined command exited 0. The four original mathematical minimal repros were also independently rerun and now return the expected variance, lower median, preserved low-density CDF and two distant-support modes.
 
 A separate headless Chromium session exercised the existing Vite server at `http://localhost:5173` without starting another dev server. All 9 distinct dataset/view combinations (Illustration, TCM, COVID × braided, star, color-blur) rendered layer paths, with zero runtime/log errors and zero `NaN`/`Infinity` path coordinates. The COVID screenshot showed a visible chart, legend and time filter without an error overlay. This browser smoke test does not establish perceptual effectiveness or exhaustive UI correctness.
 
 ## Final independent review
 
-A fresh read-only reviewer inspected the unstaged diff, new input/engine/converter code, all permanent regression tests, real demo consumers and output generators against baseline `12e5354` and the finalized design. Verdict: **passed**, no unresolved security or logic blockers within this refactor contract. The reviewer independently executed the M1–M4 minimal repros in memory and confirmed the corrected variance/bandwidth, strict near-half median, preserved low-density CDF, distant modes and translated overlap; it also verified the converter validation, special-ID preservation, request-version isolation and text-only tooltip construction. No Git commit or push was performed.
+A fresh read-only reviewer inspected the unstaged diff, new input/engine/converter code, all permanent regression tests, and real demo consumers against baseline `12e5354` and the finalized design. Verdict: **passed**, no unresolved security or logic blockers within this refactor contract. The reviewer independently executed the M1–M4 minimal repros in memory and confirmed the corrected variance/bandwidth, strict near-half median, preserved low-density CDF, distant modes and translated overlap; it also verified the converter validation, special-ID preservation, request-version isolation and text-only tooltip construction. No Git commit or push was performed.
 
 

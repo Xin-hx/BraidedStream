@@ -89,6 +89,8 @@ Hover events are coalesced to animation frames in browsers. Hover events include
 
 `preparePipeline(dataset)` validates and owns an independent snapshot. Its `.run(options)` reuses raw quantiles/moments/deviations and the latest KDE/TPID analysis. Changing baseline, order or debug output only rebuilds layout; changing bandwidth replaces the cached analysis. `runPipeline(dataset, options)` remains the one-shot API. Create a new prepared pipeline when the data changes. Treat returned results as immutable, including when passing them to a renderer.
 
+Set `computeTpid: false` to skip TPID and keep the input layer order. An explicit `layoutOrder` takes precedence. The result has `pid.defined === false` and empty depth and ranking fields in this mode.
+
 ```ts
 const pipeline = preparePipeline(dataset);
 const first = pipeline.run({ bandwidthRatio: 0.3 });

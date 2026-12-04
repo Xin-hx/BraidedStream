@@ -54,26 +54,24 @@ See [package documentation](packages/braided-stream/README.md) for input example
 - `app/`: Vue single-file components, data loading, tooltips, legend persistence and SVG download.
 - `examples/converters/`: converters and metadata for the three example datasets.
 - `examples/data/`: example source data.
-- `scripts/figures/`: paper figure generation scripts consuming the package.
+- `scripts/performance/`: case study performance benchmark.
 - `docs/`: documentation assets and reports.
 - `artifacts/`: ignored generated output and local backups.
 - Tests live beside the app/package; `tests/integration/` contains cross-module regression, data-boundary and packed-install checks.
 
-## Paper figures
+## Performance benchmark
 
-Build the package first, then run from the repository root:
+Run from the repository root with the authorized TCM data in place:
 
 ```sh
-npm run build:package
-npm run figures:covid
-npm run figures:tcm
-npm run typecheck
+npx playwright-core install chromium
+npm run benchmark:performance
 ```
 
-The scripts write figures and supporting files under `artifacts/figures/`. They use the independent package, without importing the application UI. TCM and COVID examples describe observed/model distributions and do not establish causal effects.
+See the [performance report](docs/performance.md) for measurement conditions and results.
 
 ## Local-only TCM data
 
 Place authorized clinical records at `examples/data/private/TCMRecord.csv`. The file and directory are Git-ignored. Never copy them into public assets or force-add them. The development server binds to loopback and exposes records only to local clients; direct filesystem access is blocked. Production builds hide the TCM selector and never copy the file.
 
-Without private records, public builds/tests work and real TCM checks skip automatically. Synthetic TCM tests still run. TCM-derived figures and sample exports remain under ignored `artifacts/figures/`. See [data handling](examples/data/README.md).
+Without private records, public builds/tests work and real TCM checks skip automatically. Synthetic TCM tests still run. See [data handling](examples/data/README.md).

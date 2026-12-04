@@ -19,8 +19,12 @@ import type {
 } from "./engine/types.js";
 
 export interface BraidOptions {
-  /** Optional bottom-to-top layout order. Defaults to computed TPID order. */
+  /** Optional bottom-to-top order. Defaults to TPID order, or input order when TPID is disabled. */
   readonly layoutOrder?: readonly string[];
+  /** Set to false to skip TPID, including when layoutOrder is supplied. */
+  readonly computeTpid?: boolean;
+  /** Optional observer for the end of distribution analysis and TPID, respectively. */
+  readonly onPhase?: (phase: "analysis" | "tpid") => void;
   readonly baselineMode?: "wiggle" | "sine";
   readonly bandwidthRatio?: number;
   readonly debug?: boolean;
@@ -41,7 +45,11 @@ export function preparePipeline(dataset: InputDataset) {
   const statistics = valid.layers.map(layer => layer.measures.map(measure => measure ? prepareDistribution(measure) : null));
   const quantiles = statistics.map(layer => layer.map(cell => cell?.quantiles ?? getBraidedQuantiles(null)));
   const uncertainty = computeUncertainty(statistics.map(layer => layer.map(cell => cell?.quantiles ?? null)), 1e-9, 0);
-  let cached: { bandwidth: number; analysis: ReturnType<typeof computeAnalysisTopology>; pid: ReturnType<typeof computePidFromAnalysis> } | undefined;
+  let cached: {
+    bandwidth: number;
+    analysis: ReturnType<typeof computeAnalysisTopology>;
+    pid?: ReturnType<typeof computePidFromAnalysis>;
+  } | undefined;
   /** Read one cell from the latest bandwidth analysis without re-running the layout. */
   function analyzedCell(layerId: string, timeIndex: number, bandwidthRatio: number) {
     if (cached?.bandwidth !== bandwidthRatio) return null;
@@ -78,9 +86,15 @@ export function preparePipeline(dataset: InputDataset) {
 
     if (cached?.bandwidth !== braidedOptions.bandwidthRatio) {
       const analysis = computeAnalysisTopology(valid.layers, braidedOptions.bandwidthRatio, statistics);
-      cached = { bandwidth: braidedOptions.bandwidthRatio, analysis, pid: computePidFromAnalysis(ids, analysis) };
+      cached = { bandwidth: braidedOptions.bandwidthRatio, analysis };
     }
-    const { analysis, pid } = cached;
+    const bandwidthCache = cached;
+    const { analysis } = bandwidthCache;
+    options.onPhase?.("analysis");
+    const pid = options.computeTpid === false
+      ? { depth: {}, inclusionIn: {}, inclusionOut: {}, ranking: [], order: [...ids], referenceTimeIndices: [], defined: false }
+      : (bandwidthCache.pid ??= computePidFromAnalysis(ids, analysis));
+    options.onPhase?.("tpid");
     const order = requestedOrder ?? pid.order;
     const orderedIndices = order.map((id) => ids.indexOf(id));
     const orderedAnalysis = orderedIndices.map((index) => analysis[index]);
